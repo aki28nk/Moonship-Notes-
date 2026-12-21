@@ -4,8 +4,8 @@ import { ApiError, api } from "./repository";
 /** The signed-in profile, or null when the cookie session is missing/expired. */
 export async function currentProfile(): Promise<Profile | null> {
   try {
-    const data = await api<{ profile: Profile }>("/api/auth/me");
-    return data.profile;
+    const data = await api<{ profile: Profile } | null>("/api/auth/me");
+    return data?.profile ?? null;
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return null;
     throw error;

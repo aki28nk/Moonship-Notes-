@@ -33,6 +33,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       data = null;
     }
   }
+  // The static APK shell has no API server: a 200 that is not JSON (the
+  // index.html fallback) must not be treated as a valid payload.
+  if (response.ok && text && data === null) {
+    throw new ApiError(0, "The server API is not available");
+  }
   if (!response.ok) {
     const message =
       data && typeof data === "object" && "error" in data && typeof data.error === "string"

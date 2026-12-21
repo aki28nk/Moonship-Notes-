@@ -17,7 +17,7 @@ import {
   signOutOfSupabase,
   signUpWithEmail,
 } from "./api/auth";
-import { api, createApiRepository } from "./api/repository";
+import { ApiError, api, createApiRepository } from "./api/repository";
 import {
   NoteConflictError,
   type NotesRepository,
@@ -38,6 +38,14 @@ import type {
 import { slugify, uid, uuid } from "./utils";
 
 const VIEW_MODE_KEY = "moonship:view-mode";
+
+/** On-device snapshot: the APK has no API server, so local mode must survive reloads. */
+const LOCAL_SNAPSHOT_KEY = "moonship:local-snapshot-v1";
+
+interface LocalSnapshot {
+  notes: Note[];
+  categories: Category[];
+}
 
 export type AuthStatus = "loading" | "local" | "signed-out" | "onboarding" | "ready";
 
@@ -198,9 +206,44 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     }
   }, [viewMode]);
 
+  // Local-first: hydrate the on-device snapshot before the session loads, and
+  // keep writing it so the APK (no API server) survives reloads.
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(LOCAL_SNAPSHOT_KEY);
+      if (!raw) return;
+      const stored = JSON.parse(raw) as Partial<LocalSnapshot>;
+      if (Array.isArray(stored.notes)) setNotes(stored.notes);
+      if (Array.isArray(stored.categories)) setCategories(stored.categories);
+    } catch {
+      /* corrupted snapshot: start empty */
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LOCAL_SNAPSHOT_KEY, JSON.stringify({ notes, categories }));
+    } catch {
+      /* storage full or disabled */
+    }
+  }, [notes, categories]);
+
   /** Load (or reload) the signed-in session and everything it can see. */
   const bootstrap = useCallback(async () => {
-    const nextProfile = await currentProfile();
+    let nextProfile: Profile | null = null;
+    try {
+      nextProfile = await currentProfile();
+    } catch (error) {
+      // Static APK shell: no API server. Run local-first instead of dead-ending
+      // on the sign-in screen.
+      if ((error instanceof ApiError && error.status === 0) || error instanceof TypeError) {
+        setProfile(EMPTY_PROFILE);
+        setSyncMode("local");
+        setAuthStatus("local");
+        return;
+      }
+      throw error;
+    }
     if (!nextProfile) {
       remoteRef.current = null;
       lastSyncedNotes.current.clear();
