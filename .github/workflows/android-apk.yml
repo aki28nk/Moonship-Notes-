@@ -52,7 +52,14 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-        run: pnpm build
+          CAPACITOR_BUILD: "1"
+        shell: bash
+        run: |
+          # The APK is a static Capacitor shell: the Node API routes cannot run
+          # inside it, and Next refuses to export a project that has them.
+          mv app/api .api-disabled
+          pnpm build
+          mv .api-disabled app/api
 
       - name: Sync Capacitor Android project
         run: npx cap sync android
