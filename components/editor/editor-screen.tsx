@@ -62,7 +62,7 @@ export function EditorScreen({ note }: { note: Note }) {
         name: person.profile.full_name,
         color: AVATAR_COLORS[index % AVATAR_COLORS.length],
       }));
-    return [{ name: profile.full_name, color: "#1A1A1A" }, ...list];
+    return [{ name: profile.full_name, color: "#F8D856" }, ...list];
   }, [collaborators, note.id, profile.full_name]);
 
   useEffect(() => {
@@ -275,7 +275,7 @@ export function EditorScreen({ note }: { note: Note }) {
           </button>
 
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="text-[10px] font-medium leading-tight text-ink-soft">Shared<br className="sm:hidden" /> to</span>
+            <span className="whitespace-nowrap text-[10px] font-medium leading-tight text-ink-soft">Shared to</span>
             <AvatarStack people={people} />
             <button
               type="button"
@@ -288,7 +288,7 @@ export function EditorScreen({ note }: { note: Note }) {
           </div>
         </header>
 
-        <div className="relative mt-7">
+        <div className="blurable relative mt-7" data-active="false">
           <textarea
             ref={titleRef}
             value={note.title}

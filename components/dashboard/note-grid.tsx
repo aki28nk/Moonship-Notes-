@@ -66,7 +66,7 @@ export function NoteGrid({ notes, viewMode }: NoteGridProps) {
       layout
       className={cn(
         viewMode === "grid"
-          ? "grid grid-cols-2 gap-3 px-5 pb-40 md:grid-cols-3 lg:grid-cols-4 md:gap-4"
+          ? "grid grid-cols-2 items-start gap-3 px-5 pb-40 md:grid-cols-3 lg:grid-cols-4 md:gap-4"
           : "flex flex-col gap-2 px-5 pb-40 md:mx-auto md:max-w-2xl",
       )}
     >

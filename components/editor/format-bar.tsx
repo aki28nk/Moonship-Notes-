@@ -62,8 +62,8 @@ export function FormatBar({
             className={cn(
               "size-[18px] rounded-full border transition",
               highlighted
-                ? "border-highlight bg-highlight ring-2 ring-highlight/50"
-                : "border-white/40 bg-white/10",
+                ? "border-highlight bg-ink ring-2 ring-highlight"
+                : "border-white/40 bg-white/15",
             )}
           />
         </button>

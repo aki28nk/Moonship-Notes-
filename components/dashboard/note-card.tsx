@@ -98,7 +98,7 @@ export function NoteCard({ note }: { note: Note }) {
         <img
           src={note.cover_image_url as string}
           alt=""
-          className="mt-auto -mx-4 -mb-4 h-[118px] w-[calc(100%+2rem)] object-cover"
+          className="mt-auto -mx-4 -mb-4 h-[118px] w-[calc(100%_+_2rem)] object-cover"
           draggable={false}
         />
       ) : (

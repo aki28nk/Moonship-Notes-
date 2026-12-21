@@ -137,7 +137,7 @@ export function BlockView({ note, block, presence, active, onFocusBlock, onSelec
       type="button"
       aria-label="Delete block"
       onClick={() => removeBlock(note.id, block.id)}
-      className="absolute -right-1 top-1 z-10 grid size-6 place-items-center rounded-full bg-black/5 text-ink/35 opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-black/10 hover:text-ink"
+      className="absolute -right-1 top-1 z-10 grid size-6 place-items-center rounded-full bg-black/5 text-ink/35 opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-black/10 hover:text-ink block-delete"
     >
       <Trash2 size={12} />
     </button>

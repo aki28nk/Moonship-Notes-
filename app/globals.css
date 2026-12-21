@@ -105,6 +105,10 @@ mark.highlight-mark {
   filter: none;
   opacity: 1;
 }
+[data-selecting="true"] .block-delete {
+  opacity: 0 !important;
+  pointer-events: none;
+}
 
 /* Soft veil behind a selection */
 .selection-veil {
