@@ -25,6 +25,8 @@ type NoteUpdate = Database["public"]["Tables"]["notes"]["Update"];
 type CategoryInsert = Database["public"]["Tables"]["categories"]["Insert"];
 
 export interface CreateNoteInput {
+  /** Optional client-generated uuid so optimistic local notes keep their id remotely. */
+  id?: string;
   title?: string;
   noteType?: NoteType;
   colorTheme?: string;
@@ -55,7 +57,7 @@ export interface NotesRepository {
   addChecklistItem(noteId: string, blockId: string, text: string): Promise<Note>;
   // categories
   listCategories(): Promise<Category[]>;
-  createCategory(name: string, emoji?: string): Promise<Category>;
+  createCategory(name: string, emoji?: string, id?: string): Promise<Category>;
   deleteCategory(id: string): Promise<void>;
   // collaborators
   listCollaborators(noteId: string): Promise<Collaborator[]>;
@@ -184,6 +186,7 @@ export function createNotesRepository(client: NotesClient): NotesRepository {
       const { data, error } = await client
         .from("notes")
         .insert({
+          ...(input.id ? { id: input.id } : {}),
           owner_id: ownerId,
           title: input.title ?? "Untitled Note",
           note_type: input.noteType ?? "text",
@@ -246,9 +249,15 @@ export function createNotesRepository(client: NotesClient): NotesRepository {
       return (data ?? []).map(categoryFromRow);
     },
 
-    async createCategory(name, emoji = "📝") {
+    async createCategory(name, emoji = "📝", id?: string) {
       const userId = await currentUserId(client);
-      const insert: CategoryInsert = { user_id: userId, name, slug: slugify(name), emoji };
+      const insert: CategoryInsert = {
+        user_id: userId,
+        name,
+        slug: slugify(name),
+        emoji,
+        ...(id ? { id } : {}),
+      };
       const { data, error } = await client.from("categories").insert(insert).select().single();
       if (error) throw error;
       return categoryFromRow(data);

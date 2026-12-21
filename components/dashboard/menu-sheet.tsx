@@ -22,6 +22,7 @@ interface MenuSheetProps {
   profile: Profile;
   noteCount: number;
   categoryCount: number;
+  syncMode: "local" | "cloud";
   onSortWithAI: () => void;
   onToggleView: () => void;
   onManageCategories: () => void;
@@ -60,6 +61,7 @@ export function MenuSheet({
   profile,
   noteCount,
   categoryCount,
+  syncMode,
   onSortWithAI,
   onToggleView,
   onManageCategories,
@@ -142,8 +144,9 @@ export function MenuSheet({
                   </div>
                 </dl>
                 <p className="mt-4 px-1 text-xs leading-relaxed text-muted">
-                  You are working in local mode: notes are stored on this device until the Supabase
-                  backend is connected.
+                  {syncMode === "cloud"
+                    ? "Cloud sync is on: notes live in your Supabase project and collaborators see changes in realtime."
+                    : "You are working in local mode: notes are stored on this device until Supabase is configured and a session is available."}
                 </p>
               </div>
             ) : (

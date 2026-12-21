@@ -6,10 +6,14 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { mockCategories, mockCollaborators, mockNotes, mockProfile } from "./seed";
+import { isSupabaseConfigured } from "./supabase/client";
+import { connectRemote } from "./supabase/remote";
+import type { NotesRepository } from "./supabase/notes-repository";
 import type {
   Block,
   Category,
@@ -21,7 +25,7 @@ import type {
   Profile,
   ViewMode,
 } from "./types";
-import { safeParse, slugify, uid } from "./utils";
+import { safeParse, slugify, uid, uuid } from "./utils";
 
 const STORAGE_KEY = "notes-app:v1";
 
@@ -42,6 +46,8 @@ export interface CreateNoteInput {
 
 interface NotesContextValue {
   hydrated: boolean;
+  /** "cloud" once the Supabase session is connected, "local" for the demo store. */
+  syncMode: "local" | "cloud";
   profile: Profile;
   notes: Note[];
   categories: Category[];
@@ -105,6 +111,11 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const [viewMode, setViewModeState] = useState<ViewMode>("grid");
   const [activeFilter, setActiveFilter] = useState<FilterKey>("all");
   const [hydrated, setHydrated] = useState(false);
+  const [profile, setProfile] = useState<Profile>(mockProfile);
+  const [syncMode, setSyncMode] = useState<"local" | "cloud">("local");
+  const remoteRef = useRef<{ repository: NotesRepository } | null>(null);
+  const lastSyncedNotes = useRef<Map<string, Note>>(new Map());
+  const lastSyncedCategories = useRef<Map<string, Category>>(new Map());
 
   useEffect(() => {
     const stored = safeParse<PersistedState | null>(localStorage.getItem(STORAGE_KEY), null);
@@ -114,7 +125,116 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       setViewModeState(stored.viewMode ?? "grid");
     }
     setHydrated(true);
+
+    if (!isSupabaseConfigured()) return;
+    let cancelled = false;
+    void connectRemote().then(async (bridge) => {
+      if (!bridge || cancelled) return;
+      remoteRef.current = { repository: bridge.repository };
+      setProfile(bridge.profile);
+      try {
+        const [remoteNotes, remoteCategories] = await Promise.all([
+          bridge.repository.listNotes(),
+          bridge.repository.listCategories(),
+        ]);
+        if (cancelled) return;
+        lastSyncedNotes.current = new Map(remoteNotes.map((note) => [note.id, note]));
+        lastSyncedCategories.current = new Map(
+          remoteCategories.map((category) => [category.id, category]),
+        );
+        setNotes(remoteNotes);
+        setCategories(remoteCategories);
+        setSyncMode("cloud");
+      } catch (error) {
+        console.warn("[cloud] initial load failed - staying local", error);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const payload: PersistedState = { notes, categories, viewMode };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  }, [notes, categories, viewMode, hydrated]);
+
+  // Push local mutations to Supabase (debounced, categories before notes so
+  // foreign keys resolve). Local demo mode skips this entirely.
+  useEffect(() => {
+    const remote = remoteRef.current;
+    if (syncMode !== "cloud" || !remote) return;
+    const repository = remote.repository;
+
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const previousCategories = lastSyncedCategories.current;
+          const currentCategories = new Map(categories.map((category) => [category.id, category]));
+          for (const category of categories) {
+            if (!previousCategories.has(category.id)) {
+              await repository.createCategory(category.name, category.emoji, category.id);
+            }
+          }
+          for (const id of previousCategories.keys()) {
+            if (!currentCategories.has(id)) await repository.deleteCategory(id);
+          }
+          lastSyncedCategories.current = currentCategories;
+
+          const previousNotes = lastSyncedNotes.current;
+          const currentNotes = new Map(notes.map((note) => [note.id, note]));
+          const ordered = [...notes].sort(
+            (a, b) => Number(Boolean(a.parent_collection_id)) - Number(Boolean(b.parent_collection_id)),
+          );
+          for (const note of ordered) {
+            const previous = previousNotes.get(note.id);
+            if (!previous) {
+              await repository.createNote({
+                id: note.id,
+                title: note.title,
+                noteType: note.note_type,
+                colorTheme: note.color_theme,
+                categoryId: note.category_id,
+                parentCollectionId: note.parent_collection_id,
+                emojiBadge: note.emoji_badge,
+              });
+              await repository.updateNote(note.id, {
+                content: note.content,
+                cover_image_url: note.cover_image_url,
+                is_favorite: note.is_favorite,
+                is_pinned: note.is_pinned,
+                ai_summary: note.ai_summary,
+                ai_confidence: note.ai_confidence,
+              });
+            } else if (JSON.stringify(previous) !== JSON.stringify(note)) {
+              await repository.updateNote(note.id, {
+                title: note.title,
+                content: note.content,
+                category_id: note.category_id,
+                parent_collection_id: note.parent_collection_id,
+                cover_image_url: note.cover_image_url,
+                color_theme: note.color_theme,
+                emoji_badge: note.emoji_badge,
+                is_favorite: note.is_favorite,
+                is_pinned: note.is_pinned,
+                ai_summary: note.ai_summary,
+                ai_confidence: note.ai_confidence,
+              });
+            }
+          }
+          for (const id of previousNotes.keys()) {
+            if (!currentNotes.has(id)) await repository.deleteNote(id);
+          }
+          lastSyncedNotes.current = currentNotes;
+        } catch (error) {
+          console.warn("[cloud] sync failed - will retry on the next change", error);
+        }
+      })();
+    }, 450);
+
+    return () => window.clearTimeout(timer);
+  }, [notes, categories, syncMode]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -246,7 +366,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const createNote = useCallback((input?: CreateNoteInput): Note => {
     const timestamp = nowIso();
     const note: Note = {
-      id: uid("note"),
+      id: uuid(),
       owner_id: mockProfile.id,
       parent_collection_id: input?.parentCollectionId ?? null,
       category_id: input?.categoryId ?? null,
@@ -274,7 +394,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const createCategory = useCallback(
     (name: string, emoji = "📝"): Category => {
       const category: Category = {
-        id: uid("cat"),
+        id: uuid(),
         user_id: mockProfile.id,
         name,
         slug: slugify(name),
@@ -318,7 +438,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const value = useMemo<NotesContextValue>(
     () => ({
       hydrated,
-      profile: mockProfile,
+      syncMode,
+      profile,
       notes,
       categories,
       collaborators: mockCollaborators,
@@ -345,6 +466,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     }),
     [
       hydrated,
+      syncMode,
+      profile,
       notes,
       categories,
       viewMode,

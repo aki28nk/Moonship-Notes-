@@ -39,6 +39,16 @@ pnpm dev
 
 `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are required. Database migrations live in `supabase/migrations/` - apply them to your Supabase project before running.
 
+### Cloud mode (optional)
+
+Without env vars the app runs on the local demo store. To connect the backend:
+
+1. Apply `supabase/migrations/0001_init.sql` (see `supabase/README.md`).
+2. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in `.env.local`.
+3. Enable **anonymous sign-ins** in the Supabase dashboard (Authentication → Sign In / Providers) so the app can open a session before the auth screens land.
+
+When a session exists, notes and categories load from Supabase and local edits sync through `lib/supabase/notes-repository.ts`; otherwise the app stays on the local store.
+
 ## Backend setup
 
 The whole backend is in `supabase/migrations/0001_init.sql`: the five tables, indexes, the `updated_at` and `handle_new_user` triggers, Row Level Security policies, share-link RPCs, realtime publication and the `note-images` storage bucket.

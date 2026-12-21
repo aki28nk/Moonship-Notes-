@@ -40,7 +40,7 @@ export function EditorScreen({ note }: { note: Note }) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const blockIds = useMemo(() => note.content.map((block) => block.id), [note.content]);
-  const presence = usePresence(note.id, blockIds);
+  const presence = usePresence(note.id, blockIds, selection?.blockId ?? activeBlockId);
   const presenceByBlock = useMemo(() => {
     const grouped: Record<string, typeof presence> = {};
     for (const person of presence) {
