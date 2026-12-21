@@ -1,0 +1,168 @@
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Dashboard */
+  --canvas: #0a0a0a;
+  --surface: #161618;
+  --hairline: #2a2a2e;
+  --chalk: #ffffff;
+  --muted: #8e8e93;
+  --tabline: #2c2c2e;
+
+  /* Pastel note card themes */
+  --card-coral: #e67550;
+  --card-solar: #f8d856;
+  --card-cream: #f5eed8;
+  --card-sage: #b8e068;
+  --card-sky: #9ec5e5;
+
+  /* Ink that sits on the pastel cards */
+  --ink: #1a1a1a;
+  --ink-soft: #6e6856;
+  --ink-done: #6b3828;
+  --ink-solar: #5e5118;
+
+  /* Editor accents */
+  --highlight: #fde047;
+  --toolbar: rgba(218, 210, 185, 0.72);
+  --keyboard: #141414;
+  --keycap: #262626;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--chalk);
+  font-family: "Plus Jakarta Sans", Inter, ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior-y: none;
+}
+
+/* Faint dot-grid texture on the dashboard canvas (see DESIGN_REFERENCE.md) */
+.dot-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 22px 22px;
+  background-position: 0 0;
+}
+
+::selection {
+  background: rgba(253, 224, 71, 0.55);
+  color: #1a1a1a;
+}
+
+/* Horizontal pill rails scroll with no visible scrollbar */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Editable blocks */
+[contenteditable] {
+  outline: none;
+  caret-color: #1a1a1a;
+  word-break: break-word;
+}
+
+[contenteditable][data-placeholder]:empty::before {
+  content: attr(data-placeholder);
+  color: var(--ink-soft);
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+/* Marker highlight */
+mark.highlight-mark {
+  background: rgba(253, 224, 71, 0.6);
+  color: inherit;
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.6);
+  padding: 0 1px;
+}
+
+/* Selection mode: blur everything except the block being worked on */
+[data-selecting="true"] .blurable {
+  filter: blur(6px);
+  opacity: 0.5;
+  transition: filter 180ms ease, opacity 180ms ease;
+}
+[data-selecting="true"] .blurable[data-active="true"] {
+  filter: none;
+  opacity: 1;
+}
+
+/* Soft veil behind a selection */
+.selection-veil {
+  background: linear-gradient(180deg, rgba(245, 238, 216, 0) 0%, rgba(245, 238, 216, 0.35) 100%);
+}
+
+/* Skeleton shimmer */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+.skeleton {
+  background: linear-gradient(90deg, #1c1c1f 25%, #26262a 37%, #1c1c1f 63%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease infinite;
+}
+
+/* Voice recording pulse */
+@keyframes rec-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.45;
+  }
+}
+.rec-dot {
+  animation: rec-pulse 1.1s ease-in-out infinite;
+}
+
+/* Collaborator cursor pin */
+@keyframes pin-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+.presence-pin {
+  animation: pin-bob 2.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,108 @@
+"use client";
+
+import { AnimatePresence, motion } from "framer-motion";
+import { useRouter } from "next/navigation";
+import type { Note, ViewMode } from "@/lib/types";
+import { cn, relativeTime } from "@/lib/utils";
+import { CollectionCard } from "./collection-card";
+import { FavoriteButton } from "./favorite-button";
+import { NoteCard } from "./note-card";
+
+function NoteRow({ note }: { note: Note }) {
+  const router = useRouter();
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => router.push(`/notes/${note.id}`)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          router.push(`/notes/${note.id}`);
+        }
+      }}
+      className="flex cursor-pointer items-center gap-3 rounded-2xl border border-hairline bg-surface p-3 text-white transition hover:border-[#3a3a3f]"
+    >
+      <span
+        className="size-9 shrink-0 rounded-xl"
+        style={{ backgroundColor: note.color_theme }}
+        aria-hidden
+      />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[15px] font-medium">{note.title}</p>
+        <p className="truncate text-xs text-muted">
+          {note.note_type === "collection" ? "Collection" : note.note_type} · {relativeTime(note.updated_at)}
+        </p>
+      </div>
+      <FavoriteButton
+        noteId={note.id}
+        favorite={note.is_favorite}
+        className="border-white/15 bg-white/5 text-white"
+      />
+    </div>
+  );
+}
+
+export function NoteGridSkeleton() {
+  return (
+    <div className="grid grid-cols-2 gap-3 px-5 pb-40 md:grid-cols-3 lg:grid-cols-4">
+      <div className="skeleton col-span-2 h-[92px] rounded-card" />
+      <div className="skeleton h-[172px] rounded-card" />
+      <div className="skeleton h-[172px] rounded-card" />
+      <div className="skeleton h-[172px] rounded-card" />
+      <div className="skeleton h-[172px] rounded-card" />
+    </div>
+  );
+}
+
+interface NoteGridProps {
+  notes: Note[];
+  viewMode: ViewMode;
+}
+
+export function NoteGrid({ notes, viewMode }: NoteGridProps) {
+  return (
+    <motion.div
+      layout
+      className={cn(
+        viewMode === "grid"
+          ? "grid grid-cols-2 gap-3 px-5 pb-40 md:grid-cols-3 lg:grid-cols-4 md:gap-4"
+          : "flex flex-col gap-2 px-5 pb-40 md:mx-auto md:max-w-2xl",
+      )}
+    >
+      <AnimatePresence initial={false} mode="popLayout">
+        {notes.map((note) => {
+          const fullSpan = viewMode === "grid" && note.note_type === "collection";
+          return (
+            <motion.div
+              key={note.id}
+              layout
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ type: "spring", stiffness: 420, damping: 34 }}
+              className={cn(fullSpan && "col-span-2")}
+            >
+              {viewMode === "grid" ? (
+                note.note_type === "collection" ? (
+                  <CollectionCard note={note} />
+                ) : (
+                  <NoteCard note={note} />
+                )
+              ) : (
+                <NoteRow note={note} />
+              )}
+            </motion.div>
+          );
+        })}
+      </AnimatePresence>
+
+      {notes.length === 0 ? (
+        <div className="col-span-2 flex flex-col items-center gap-2 rounded-card border border-dashed border-hairline px-6 py-12 text-center md:col-span-3 lg:col-span-4">
+          <p className="text-[15px] font-medium text-white">Nothing here yet</p>
+          <p className="text-sm text-muted">Tap + to write a note, or pick another filter.</p>
+        </div>
+      ) : null}
+    </motion.div>
+  );
+}

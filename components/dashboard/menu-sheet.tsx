@@ -1,0 +1,182 @@
+"use client";
+
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  ArrowLeft,
+  ChevronRight,
+  LayoutList,
+  Sparkles,
+  Tags,
+  UserRound,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import type { Profile, ViewMode } from "@/lib/types";
+import { initials } from "@/lib/utils";
+
+interface MenuSheetProps {
+  open: boolean;
+  onClose: () => void;
+  viewMode: ViewMode;
+  profile: Profile;
+  noteCount: number;
+  categoryCount: number;
+  onSortWithAI: () => void;
+  onToggleView: () => void;
+  onManageCategories: () => void;
+}
+
+interface MenuRowProps {
+  icon: LucideIcon;
+  label: string;
+  hint?: string;
+  onClick: () => void;
+}
+
+function MenuRow({ icon: Icon, label, hint, onClick }: MenuRowProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition hover:bg-white/5 active:scale-[0.99]"
+    >
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white/10 text-white">
+        <Icon size={18} />
+      </span>
+      <span className="flex-1">
+        <span className="block text-[15px] font-medium text-white">{label}</span>
+        {hint ? <span className="block text-xs text-muted">{hint}</span> : null}
+      </span>
+      <ChevronRight size={16} className="text-muted" />
+    </button>
+  );
+}
+
+export function MenuSheet({
+  open,
+  onClose,
+  viewMode,
+  profile,
+  noteCount,
+  categoryCount,
+  onSortWithAI,
+  onToggleView,
+  onManageCategories,
+}: MenuSheetProps) {
+  const [showProfile, setShowProfile] = useState(false);
+
+  useEffect(() => {
+    if (!open) setShowProfile(false);
+  }, [open]);
+
+  return (
+    <AnimatePresence>
+      {open ? (
+        <motion.div
+          className="fixed inset-0 z-50 flex items-end justify-center"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+        >
+          <button
+            type="button"
+            aria-label="Close menu"
+            onClick={onClose}
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+          />
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Notes menu"
+            initial={{ y: "100%" }}
+            animate={{ y: 0 }}
+            exit={{ y: "100%" }}
+            transition={{ type: "spring", stiffness: 380, damping: 36 }}
+            className="relative w-full max-w-md rounded-t-sheet border border-b-0 border-hairline bg-[#121214] px-3 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 shadow-sheet"
+          >
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" />
+            <div className="mb-2 flex items-center justify-between px-2">
+              {showProfile ? (
+                <button
+                  type="button"
+                  onClick={() => setShowProfile(false)}
+                  className="flex items-center gap-2 text-sm text-muted hover:text-white"
+                >
+                  <ArrowLeft size={16} /> Back
+                </button>
+              ) : (
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Menu</p>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close"
+                className="grid size-8 place-items-center rounded-full bg-white/10 text-white"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            {showProfile ? (
+              <div className="px-2 pb-3">
+                <div className="flex items-center gap-4 rounded-2xl bg-white/5 p-4">
+                  <span className="grid size-14 place-items-center rounded-full bg-card-coral text-lg font-bold text-ink">
+                    {initials(profile.full_name)}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-lg font-semibold text-white">{profile.full_name}</p>
+                    <p className="truncate text-sm text-muted">
+                      @{profile.username ?? "you"} · {profile.email}
+                    </p>
+                  </div>
+                </div>
+                <dl className="mt-4 grid grid-cols-2 gap-3">
+                  <div className="rounded-2xl border border-hairline bg-surface p-4">
+                    <dt className="text-xs text-muted">Notes</dt>
+                    <dd className="text-2xl font-semibold text-white">{noteCount}</dd>
+                  </div>
+                  <div className="rounded-2xl border border-hairline bg-surface p-4">
+                    <dt className="text-xs text-muted">Categories</dt>
+                    <dd className="text-2xl font-semibold text-white">{categoryCount}</dd>
+                  </div>
+                </dl>
+                <p className="mt-4 px-1 text-xs leading-relaxed text-muted">
+                  You are working in local mode: notes are stored on this device until the Supabase
+                  backend is connected.
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-1 pb-2">
+                <MenuRow
+                  icon={Sparkles}
+                  label="Re-sort All with AI"
+                  hint="Re-file notes into the best matching category"
+                  onClick={onSortWithAI}
+                />
+                <MenuRow
+                  icon={LayoutList}
+                  label={viewMode === "grid" ? "Switch to List View" : "Switch to Grid View"}
+                  hint={viewMode === "grid" ? "Compact rows" : "Bento cards"}
+                  onClick={onToggleView}
+                />
+                <MenuRow
+                  icon={Tags}
+                  label="Manage Categories"
+                  hint={`${categoryCount} categories`}
+                  onClick={onManageCategories}
+                />
+                <MenuRow
+                  icon={UserRound}
+                  label="User Profile / Settings"
+                  hint={profile.full_name}
+                  onClick={() => setShowProfile(true)}
+                />
+              </div>
+            )}
+          </motion.div>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
+  );
+}

@@ -1,0 +1,388 @@
+"use client";
+
+import { ChevronLeft, Share as ShareIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { usePresence } from "@/hooks/use-presence";
+import { useNotes } from "@/lib/store";
+import type { Block, Note, ParagraphBlock, Stroke } from "@/lib/types";
+import { uid } from "@/lib/utils";
+import { AvatarStack } from "./avatar-stack";
+import { BlockView } from "./block-view";
+import { type SelectionPayload } from "./editable-text";
+import { FormatBar } from "./format-bar";
+import { InlineToolPill, type InsertKind } from "./inline-tool-pill";
+import { SelectionToolbar } from "./selection-toolbar";
+import { ShareSheet } from "./share-sheet";
+
+const AVATAR_COLORS = ["#E67550", "#9EC5E5", "#B8E068", "#F8D856", "#C9A7E8"];
+
+const blockText = (block: Block): string => {
+  if (block.kind === "checklist") return block.items.map((item) => item.text).join(" ");
+  if (block.kind === "image") return block.caption ?? "";
+  if (block.kind === "drawing" || block.kind === "divider") return "";
+  return block.text;
+};
+
+export function EditorScreen({ note }: { note: Note }) {
+  const router = useRouter();
+  const {
+    updateNote,
+    addBlock,
+    updateBlock,
+    collaborators,
+    profile,
+  } = useNotes();
+  const [activeBlockId, setActiveBlockId] = useState<string | null>(note.content[0]?.id ?? null);
+  const [selection, setSelection] = useState<SelectionPayload | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const blockIds = useMemo(() => note.content.map((block) => block.id), [note.content]);
+  const presence = usePresence(note.id, blockIds);
+  const presenceByBlock = useMemo(() => {
+    const grouped: Record<string, typeof presence> = {};
+    for (const person of presence) {
+      if (!person.block_id) continue;
+      grouped[person.block_id] = [...(grouped[person.block_id] ?? []), person];
+    }
+    return grouped;
+  }, [presence]);
+
+  const activeId = selection?.blockId ?? activeBlockId;
+  const activeBlock = note.content.find((block) => block.id === activeId);
+  const activeParagraph =
+    activeBlock && "text" in activeBlock ? (activeBlock as ParagraphBlock) : undefined;
+
+  const people = useMemo(() => {
+    const list = collaborators
+      .filter((person) => person.note_id === note.id)
+      .map((person, index) => ({
+        name: person.profile.full_name,
+        color: AVATAR_COLORS[index % AVATAR_COLORS.length],
+      }));
+    return [{ name: profile.full_name, color: "#1A1A1A" }, ...list];
+  }, [collaborators, note.id, profile.full_name]);
+
+  useEffect(() => {
+    const element = titleRef.current;
+    if (!element) return;
+    element.style.height = "auto";
+    element.style.height = `${element.scrollHeight}px`;
+  }, [note.title]);
+
+  useEffect(() => {
+    const clear = () => setSelection(null);
+    window.addEventListener("scroll", clear, { passive: true });
+    return () => window.removeEventListener("scroll", clear);
+  }, []);
+
+  const insertAfterActive = (block: Block) => {
+    addBlock(note.id, block, activeId ?? undefined);
+    setActiveBlockId(block.id);
+    setSelection(null);
+  };
+
+  const appendParagraph = () => {
+    const block: Block = { id: uid("block"), kind: "paragraph", text: "" };
+    addBlock(note.id, block);
+    setActiveBlockId(block.id);
+    window.setTimeout(() => {
+      document.querySelector<HTMLElement>(`[data-editable="${block.id}"]`)?.focus();
+    }, 30);
+  };
+
+  const onInsert = (kind: InsertKind) => {
+    if (kind === "heading") insertAfterActive({ id: uid("block"), kind: "heading", text: "" });
+    if (kind === "quote") insertAfterActive({ id: uid("block"), kind: "quote", text: "" });
+    if (kind === "divider") insertAfterActive({ id: uid("block"), kind: "divider" });
+    if (kind === "checklist")
+      insertAfterActive({
+        id: uid("block"),
+        kind: "checklist",
+        items: [{ id: uid("item"), text: "", done: false }],
+      });
+    if (kind === "summary") {
+      const text = note.content.map(blockText).filter(Boolean).join(" ").trim();
+      const summary =
+        text
+          .split(/(?<=[.!?])\s+/)
+          .slice(0, 2)
+          .join(" ")
+          .slice(0, 220) || "Nothing written yet - add a few lines and summarize again.";
+      updateNote(note.id, { ai_summary: summary });
+      insertAfterActive({
+        id: uid("block"),
+        kind: "quote",
+        text: summary === "Nothing written yet - add a few lines and summarize again." ? summary : `Summary: ${summary}`,
+      });
+    }
+  };
+
+  const onList = () => {
+    if (!activeBlock) return;
+    if (activeBlock.kind === "checklist") {
+      const text = activeBlock.items.map((item) => item.text).join("\n");
+      updateBlock(note.id, activeBlock.id, () => ({ id: activeBlock.id, kind: "paragraph", text }));
+      return;
+    }
+    if ("text" in activeBlock) {
+      const lines = activeBlock.text.split("\n").filter((line) => line.trim());
+      updateBlock(note.id, activeBlock.id, () => ({
+        id: activeBlock.id,
+        kind: "checklist",
+        items:
+          lines.length > 0
+            ? lines.map((line) => ({ id: uid("item"), text: line, done: false }))
+            : [{ id: uid("item"), text: "", done: false }],
+      }));
+    }
+  };
+
+  const onDraw = () => {
+    const strokes: Stroke[] = [];
+    insertAfterActive({ id: uid("block"), kind: "drawing", strokes });
+  };
+
+  const onPickImage = (file: File | undefined) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") return;
+      insertAfterActive({
+        id: uid("block"),
+        kind: "image",
+        url: reader.result,
+        alt: file.name,
+        caption: "",
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const syncActiveText = () => {
+    const id = selection?.blockId;
+    if (!id) return;
+    const element = document.querySelector<HTMLElement>(`[data-editable="${id}"]`);
+    if (!element) return;
+    updateBlock(note.id, id, (block) => ("text" in block ? { ...block, text: element.textContent ?? "" } : block));
+  };
+
+  const selectionText = () => window.getSelection()?.toString() ?? "";
+
+  const copySelection = async () => {
+    const text = selectionText();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      /* clipboard can be blocked outside a secure context */
+    }
+  };
+
+  const cutSelection = async () => {
+    const text = selectionText();
+    if (!text) return;
+    await copySelection();
+    window.getSelection()?.deleteFromDocument();
+    syncActiveText();
+    setSelection(null);
+  };
+
+  const duplicateSelection = async () => {
+    const text = selectionText();
+    if (!text) return;
+    await copySelection();
+    document.execCommand("insertText", false, text);
+    syncActiveText();
+  };
+
+  const highlighted = Boolean(activeParagraph?.marks?.some((mark) => mark.style === "highlight"));
+
+  const toggleHighlight = () => {
+    const domSelection = window.getSelection();
+    const id = selection?.blockId;
+    if (!domSelection || domSelection.isCollapsed || !id) return;
+    const range = domSelection.getRangeAt(0);
+    const element = document.querySelector<HTMLElement>(`[data-editable="${id}"]`);
+    if (!element) return;
+
+    const preRange = document.createRange();
+    preRange.setStart(element, 0);
+    preRange.setEnd(range.startContainer, range.startOffset);
+    const start = preRange.toString().length;
+    const length = range.toString().length;
+
+    updateBlock(note.id, id, (block) => {
+      if (!("text" in block)) return block;
+      const marks = (block.marks ?? []).filter(
+        (mark) => mark.style !== "highlight" || mark.end <= start || mark.start >= start + length,
+      );
+      if (!marks.some((mark) => mark.style === "highlight" && mark.start === start && mark.end === start + length)) {
+        marks.push({ start, end: start + length, style: "highlight" });
+      }
+      return { ...block, marks };
+    });
+
+    try {
+      const mark = document.createElement("mark");
+      mark.className = "highlight-mark";
+      range.surroundContents(mark);
+    } catch {
+      document.execCommand("hiliteColor", false, "#fde047");
+    }
+    setSelection(null);
+  };
+
+  const patchParagraph = (patch: Partial<ParagraphBlock>) => {
+    if (!activeId) return;
+    updateBlock(note.id, activeId, (block) => ("text" in block ? { ...block, ...patch } : block));
+  };
+
+  const cycleFont = () => {
+    const next = activeParagraph?.font === "sans" ? "serif" : activeParagraph?.font === "serif" ? "mono" : "sans";
+    patchParagraph({ font: next });
+  };
+
+  const cycleAlign = () => {
+    const next =
+      activeParagraph?.align === "left" ? "center" : activeParagraph?.align === "center" ? "justify" : "left";
+    patchParagraph({ align: next });
+  };
+
+  const lastBlock = note.content[note.content.length - 1];
+  const showContinue = !lastBlock || lastBlock.kind !== "paragraph" || Boolean(lastBlock.text);
+
+  return (
+    <main
+      data-selecting={selection ? "true" : "false"}
+      className="min-h-dvh bg-card-cream text-ink md:py-6"
+    >
+      <div className="relative mx-auto flex min-h-dvh w-full max-w-3xl flex-col rounded-none bg-card-cream px-5 pb-44 pt-4 md:min-h-[calc(100dvh-3rem)] md:rounded-sheet md:border md:border-ink/10 md:px-8 md:pb-48">
+        <header className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              note.parent_collection_id
+                ? router.push(`/notes/${note.parent_collection_id}`)
+                : router.push("/")
+            }
+            aria-label="Back"
+            className="grid size-11 shrink-0 place-items-center rounded-full bg-[#E8DFC6] text-ink transition active:scale-95"
+          >
+            <ChevronLeft size={20} />
+          </button>
+
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="text-[10px] font-medium leading-tight text-ink-soft">Shared<br className="sm:hidden" /> to</span>
+            <AvatarStack people={people} />
+            <button
+              type="button"
+              onClick={() => setShareOpen(true)}
+              aria-label="Share or export note"
+              className="grid size-11 shrink-0 place-items-center rounded-full bg-[#E8DFC6] text-ink transition active:scale-95"
+            >
+              <ShareIcon size={18} />
+            </button>
+          </div>
+        </header>
+
+        <div className="relative mt-7">
+          <textarea
+            ref={titleRef}
+            value={note.title}
+            rows={1}
+            onChange={(event) => updateNote(note.id, { title: event.target.value })}
+            onFocus={() => setSelection(null)}
+            placeholder="Untitled Note"
+            aria-label="Note title"
+            className="w-full resize-none border-none bg-transparent pr-10 text-[38px] font-normal leading-[1.1] tracking-[-0.02em] text-ink outline-none placeholder:text-ink/35"
+          />
+          {presence[0] ? (
+            <span
+              className="presence-pin absolute right-1 top-1 grid size-8 place-items-center rounded-full border-2 border-card-cream text-[10px] font-bold text-ink"
+              style={{ backgroundColor: presence[0].avatar_color }}
+              title={`${presence[0].full_name} is here`}
+            >
+              {presence[0].full_name
+                .split(" ")
+                .map((part) => part[0])
+                .slice(0, 2)
+                .join("")}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="mt-4 flex flex-col">
+          {note.content.map((block, index) => (
+            <BlockView
+              key={block.id}
+              note={note}
+              block={block}
+              presence={presenceByBlock[block.id] ?? []}
+              active={block.id === activeId}
+              onFocusBlock={(id) => setActiveBlockId(id)}
+              onSelectBlock={setSelection}
+              isLast={index === note.content.length - 1}
+            />
+          ))}
+
+          {showContinue ? (
+            <button
+              type="button"
+              onClick={appendParagraph}
+              className="mt-1 w-fit py-1.5 text-left text-[15px] text-ink-soft/60 transition hover:text-ink-soft"
+            >
+              → Tap here to continue
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(event) => {
+          onPickImage(event.target.files?.[0]);
+          event.target.value = "";
+        }}
+      />
+
+      {selection ? (
+        <SelectionToolbar
+          rect={selection.rect}
+          onCut={cutSelection}
+          onCopy={copySelection}
+          onDuplicate={duplicateSelection}
+        />
+      ) : null}
+
+      {selection ? (
+        <FormatBar
+          font={activeParagraph?.font}
+          align={activeParagraph?.align}
+          size={activeParagraph?.size}
+          highlighted={highlighted}
+          onCycleFont={cycleFont}
+          onCycleAlign={cycleAlign}
+          onSize={(size) => patchParagraph({ size })}
+          onToggleHighlight={toggleHighlight}
+        />
+      ) : (
+        <div className="fixed inset-x-0 bottom-0 z-20 flex justify-center pb-[max(18px,env(safe-area-inset-bottom))]">
+          <InlineToolPill
+            onInsert={onInsert}
+            onCamera={() => fileRef.current?.click()}
+            onDraw={onDraw}
+            onList={onList}
+          />
+        </div>
+      )}
+
+      <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} note={note} />
+    </main>
+  );
+}

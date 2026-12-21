@@ -1,0 +1,225 @@
+"use client";
+
+import { AnimatePresence, motion } from "framer-motion";
+import { AudioLines, Mic, Square, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useNotes } from "@/lib/store";
+import { clockTime } from "@/lib/utils";
+
+interface VoiceModalProps {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (noteId: string) => void;
+}
+
+/**
+ * Voice-to-note capture. Records audio with MediaRecorder and, when the
+ * browser exposes SpeechRecognition, keeps a live transcript. Without the AI
+ * backend the note stores the duration plus whatever transcript we captured -
+ * never an invented one.
+ */
+export function VoiceModal({ open, onClose, onCreated }: VoiceModalProps) {
+  const { createNote, addBlock } = useNotes();
+  const [recording, setRecording] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  const [transcript, setTranscript] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<number | null>(null);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+
+  const stopTracks = () => {
+    recorderRef.current?.stream.getTracks().forEach((track) => track.stop());
+  };
+
+  const stopRecording = () => {
+    recorderRef.current?.state === "recording" && recorderRef.current.stop();
+    recognitionRef.current?.stop();
+    recognitionRef.current = null;
+    if (timerRef.current) window.clearInterval(timerRef.current);
+    timerRef.current = null;
+    setRecording(false);
+  };
+
+  useEffect(() => {
+    if (!open) {
+      stopRecording();
+      setSeconds(0);
+      setTranscript("");
+      setError(null);
+    }
+    return () => {
+      if (timerRef.current) window.clearInterval(timerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const startRecording = async () => {
+    setError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) chunksRef.current.push(event.data);
+      };
+      recorder.start();
+      recorderRef.current = recorder;
+      setRecording(true);
+      setSeconds(0);
+      timerRef.current = window.setInterval(() => setSeconds((value) => value + 1), 1000);
+
+      const SpeechRecognition =
+        (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
+          .SpeechRecognition ??
+        (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
+      if (SpeechRecognition) {
+        const recognition = new SpeechRecognition() as {
+          continuous: boolean;
+          interimResults: boolean;
+          onresult: (event: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void;
+          start: () => void;
+          stop: () => void;
+        };
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.onresult = (event) => {
+          let finalText = "";
+          for (let index = event.resultIndex; index < event.results.length; index += 1) {
+            const result = event.results[index];
+            if (result.isFinal) finalText += result[0].transcript;
+          }
+          if (finalText) setTranscript((prev) => `${prev} ${finalText}`.trim());
+        };
+        recognition.start();
+        recognitionRef.current = recognition;
+      }
+    } catch {
+      setError("Microphone unavailable. Check the browser permission, or type the note instead.");
+    }
+  };
+
+  const finish = (asText?: string) => {
+    stopRecording();
+    const text = (asText ?? transcript).trim();
+    const note = createNote({
+      title: text ? `Voice memo · ${text.slice(0, 32)}` : `Voice memo · ${clockTime(seconds)}`,
+      noteType: "voice",
+      colorTheme: "#9EC5E5",
+      emojiBadge: "🎙️",
+    });
+    addBlock(note.id, {
+      id: `block-${Date.now()}`,
+      kind: "paragraph",
+      text: text
+        ? `${clockTime(seconds)} · Transcribed: ${text}`
+        : `${clockTime(seconds)} · Voice recording captured on this device. Transcription needs the AI backend.`,
+    });
+    stopTracks();
+    onClose();
+    onCreated(note.id);
+  };
+
+  return (
+    <AnimatePresence>
+      {open ? (
+        <motion.div
+          className="fixed inset-0 z-50 flex items-center justify-center px-5"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+        >
+          <button
+            type="button"
+            aria-label="Close voice capture"
+            onClick={() => {
+              stopRecording();
+              onClose();
+            }}
+            className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+          />
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Voice to note"
+            initial={{ opacity: 0, scale: 0.94, y: 16 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.94, y: 16 }}
+            transition={{ type: "spring", stiffness: 380, damping: 32 }}
+            className="relative w-full max-w-sm rounded-sheet border border-hairline bg-[#151517] p-5 shadow-sheet"
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <p className="text-[15px] font-semibold text-white">Voice to note</p>
+              <button
+                type="button"
+                onClick={() => {
+                  stopRecording();
+                  onClose();
+                }}
+                aria-label="Close"
+                className="grid size-8 place-items-center rounded-full bg-white/10 text-white"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="flex flex-col items-center gap-3 py-4">
+              <button
+                type="button"
+                onClick={recording ? () => finish() : startRecording}
+                aria-label={recording ? "Stop recording" : "Start recording"}
+                className="relative grid size-24 place-items-center rounded-full bg-card-sky text-ink transition active:scale-95"
+              >
+                {recording ? <Square size={30} fill="currentColor" /> : <Mic size={34} />}
+                {recording ? (
+                  <span className="rec-dot absolute -right-1 -top-1 size-4 rounded-full bg-[#F87171]" />
+                ) : null}
+              </button>
+              <p className="font-mono text-2xl tabular-nums text-white">{clockTime(seconds)}</p>
+              <p className="flex items-center gap-1.5 text-xs text-muted">
+                <AudioLines size={13} />
+                {recording ? "Listening… tap to stop" : "Tap the mic to record"}
+              </p>
+            </div>
+
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-muted">
+                Transcript
+              </span>
+              <textarea
+                value={transcript}
+                onChange={(event) => setTranscript(event.target.value)}
+                rows={3}
+                placeholder="Live transcript appears here - or type it yourself."
+                className="w-full resize-none rounded-2xl border border-hairline bg-[#0f0f11] p-3 text-sm text-white placeholder:text-muted/70 outline-none focus:border-white/40"
+              />
+            </label>
+
+            {error ? <p className="mt-2 text-xs text-[#FCA5A5]">{error}</p> : null}
+
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={() => finish()}
+                className="flex-1 rounded-full bg-white px-4 py-3 text-sm font-semibold text-black transition active:scale-[0.98]"
+              >
+                Save as note
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  stopRecording();
+                  onClose();
+                }}
+                className="rounded-full border border-hairline px-4 py-3 text-sm font-medium text-muted transition hover:text-white"
+              >
+                Cancel
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
+  );
+}
