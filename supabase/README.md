@@ -56,3 +56,7 @@ const presence = joinNotePresence(client, noteId, profile, (users) => setUsers(u
 ```
 
 Shapes match `lib/types.ts`; row mapping (`noteFromRow`, `notePatchToRow`) stays in that file.
+
+## Concurrent edits
+
+`updateNote(id, patch, { expectedUpdatedAt })` is a compare-and-set on `notes.updated_at`: if the note changed elsewhere since it was loaded, nothing is written and it throws `NoteConflictError` (the store should reload and retry). Pair it with `subscribeToNote(noteId, onChange)` so remote edits arrive over realtime; presence (`joinNotePresence`) only carries cursors, not content.

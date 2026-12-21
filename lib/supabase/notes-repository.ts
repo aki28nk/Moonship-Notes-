@@ -46,12 +46,23 @@ export interface ShareLink {
 
 export type NoteChangeEvent = "INSERT" | "UPDATE" | "DELETE";
 
+/** Thrown when an optimistic update loses: the note changed elsewhere since it was loaded. */
+export class NoteConflictError extends Error {
+  noteId: string;
+
+  constructor(noteId: string) {
+    super("Note changed somewhere else - reload before saving");
+    this.name = "NoteConflictError";
+    this.noteId = noteId;
+  }
+}
+
 export interface NotesRepository {
   // notes
   listNotes(): Promise<Note[]>;
   getNote(id: string): Promise<Note | null>;
   createNote(input?: CreateNoteInput): Promise<Note>;
-  updateNote(id: string, patch: Partial<Note>): Promise<Note>;
+  updateNote(id: string, patch: Partial<Note>, options?: { expectedUpdatedAt?: string }): Promise<Note>;
   deleteNote(id: string): Promise<void>;
   toggleChecklistItem(noteId: string, blockId: string, itemId: string): Promise<Note>;
   addChecklistItem(noteId: string, blockId: string, text: string): Promise<Note>;
@@ -203,14 +214,12 @@ export function createNotesRepository(client: NotesClient): NotesRepository {
       return noteFromRow(data);
     },
 
-    async updateNote(id, patch) {
-      const { data, error } = await client
-        .from("notes")
-        .update(notePatchToRow(patch))
-        .eq("id", id)
-        .select()
-        .single();
+    async updateNote(id, patch, options = {}) {
+      let query = client.from("notes").update(notePatchToRow(patch)).eq("id", id);
+      if (options.expectedUpdatedAt) query = query.eq("updated_at", options.expectedUpdatedAt);
+      const { data, error } = await query.select().maybeSingle();
       if (error) throw error;
+      if (!data) throw new NoteConflictError(id);
       return noteFromRow(data);
     },
 
