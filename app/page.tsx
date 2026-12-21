@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import { ActionDock } from "@/components/dashboard/action-dock";
+import { CreateNoteSheet } from "@/components/dashboard/create-note-sheet";
 import { DashboardHeader } from "@/components/dashboard/dashboard-header";
 import { FilterBar } from "@/components/dashboard/filter-bar";
 import { ManageCategories } from "@/components/dashboard/manage-categories";
@@ -27,13 +28,22 @@ export default function DashboardPage() {
     notesForFilter,
     searchNotes,
     filterCounts,
-    createNote,
     sortWithAI,
     syncMode,
   } = useNotes();
   const [menuOpen, setMenuOpen] = useState(false);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+
+  // First run: show the intro once. The flag is local to the device.
+  useEffect(() => {
+    try {
+      if (!window.localStorage.getItem("moonship:intro-v1")) router.replace("/welcome");
+    } catch {
+      // Storage disabled: skip the intro rather than loop on it.
+    }
+  }, [router]);
   const [toast, setToast] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
@@ -92,12 +102,11 @@ export default function DashboardPage() {
       )}
 
       <ActionDock
-        onCreateNote={() => {
-          const note = createNote();
-          router.push(`/notes?id=${note.id}`);
-        }}
+        onCreateNote={() => setCreateOpen(true)}
         onVoiceNote={() => setVoiceOpen(true)}
       />
+
+      <CreateNoteSheet open={createOpen} onClose={() => setCreateOpen(false)} />
 
       <MenuSheet
         open={menuOpen}
@@ -108,9 +117,14 @@ export default function DashboardPage() {
         categoryCount={categories.length}
         syncMode={syncMode}
         onSortWithAI={() => {
-          const changed = sortWithAI();
-          setMenuOpen(false);
-          flash(changed ? `AI re-filed ${changed} note${changed === 1 ? "" : "s"}` : "Everything is already sorted");
+          void sortWithAI()
+            .then((changed) => {
+              flash(changed ? `AI re-filed ${changed} note${changed === 1 ? "" : "s"}` : "Everything is already sorted");
+            })
+            .catch((error: unknown) => {
+              flash(error instanceof Error ? error.message : "AI sorting failed");
+            })
+            .finally(() => setMenuOpen(false));
         }}
         onToggleView={() => {
           setViewMode(viewMode === "grid" ? "list" : "grid");
@@ -119,6 +133,10 @@ export default function DashboardPage() {
         onManageCategories={() => {
           setMenuOpen(false);
           setCategoriesOpen(true);
+        }}
+        onShowIntro={() => {
+          setMenuOpen(false);
+          router.push("/welcome");
         }}
       />
 

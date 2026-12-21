@@ -5,7 +5,7 @@ import { ArrowRight, Check, Loader2, Mail, Sparkles, UserRound } from "lucide-re
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNotes } from "@/lib/store";
-import { isUsernameAvailable, uploadAvatar } from "@/lib/supabase/auth";
+import { isUsernameAvailable, uploadAvatar } from "@/lib/api/auth";
 import { cn, initials } from "@/lib/utils";
 
 /**
@@ -194,7 +194,7 @@ function OnboardingScreen() {
     let cancelled = false;
     setChecking(true);
     const timer = window.setTimeout(() => {
-      void isUsernameAvailable(username, profile.id)
+      void isUsernameAvailable(username)
         .then((free) => {
           if (!cancelled) setAvailable(free);
         })

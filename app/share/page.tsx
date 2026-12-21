@@ -3,8 +3,7 @@
 import { Loader2, Lock } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { getSupabaseClient } from "@/lib/supabase/client";
-import { createNotesRepository, type NotesClient } from "@/lib/supabase/notes-repository";
+import { createApiRepository } from "@/lib/api/repository";
 import type { Block, Note } from "@/lib/types";
 
 /** Public, read-only view of a note opened through a share link. */
@@ -22,14 +21,8 @@ function SharedNoteView() {
       setError("This link has no token.");
       return;
     }
-    const client = getSupabaseClient() as NotesClient | null;
-    if (!client) {
-      setStatus("error");
-      setError("Cloud mode is not configured in this build.");
-      return;
-    }
     let cancelled = false;
-    createNotesRepository(client)
+    createApiRepository()
       .resolveShareLink(token)
       .then((result) => {
         if (cancelled) return;

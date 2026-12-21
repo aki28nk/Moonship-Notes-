@@ -27,12 +27,14 @@ function RouteSkeleton() {
 function NoteRoute() {
   const params = useSearchParams();
   const router = useRouter();
-  const { hydrated, getNote } = useNotes();
+  const { hydrated, getNoteIncludingDeleted } = useNotes();
   const id = params.get("id");
 
   if (!hydrated) return <RouteSkeleton />;
 
-  const note = id ? getNote(id) : undefined;
+  // Include soft-deleted notes: the editor stays mounted and shows the 410
+  // dialog instead of unmounting to "This note drifted away".
+  const note = id ? getNoteIncludingDeleted(id) : undefined;
 
   if (!note) {
     return (

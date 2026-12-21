@@ -1,12 +1,11 @@
 "use client";
 
-import { ChevronLeft, Share as ShareIcon } from "lucide-react";
+import { ChevronLeft, Palette, Ruler, Share as ShareIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePresence } from "@/hooks/use-presence";
 import { NoteDeletedError, useNotes } from "@/lib/store";
-import { getSupabaseClient } from "@/lib/supabase/client";
-import { createNotesRepository, type NotesClient } from "@/lib/supabase/notes-repository";
+import { createApiRepository } from "@/lib/api/repository";
 import type { Block, Note, ParagraphBlock, Stroke } from "@/lib/types";
 import { uid } from "@/lib/utils";
 import { AvatarStack } from "./avatar-stack";
@@ -18,6 +17,9 @@ import { SelectionToolbar } from "./selection-toolbar";
 import { ShareSheet } from "./share-sheet";
 
 const AVATAR_COLORS = ["#E67550", "#9EC5E5", "#B8E068", "#F8D856", "#C9A7E8"];
+
+/** Same palette the dashboard cards already use for `color_theme`. */
+const NOTE_COLORS = ["#F5EED8", "#F8D856", "#E67550", "#9EC5E5", "#B8E068", "#C9A7E8", "#F3C9D4"];
 
 const blockText = (block: Block): string => {
   if (block.kind === "checklist") return block.items.map((item) => item.text).join(" ");
@@ -42,6 +44,26 @@ export function EditorScreen({ note }: { note: Note }) {
   const [selection, setSelection] = useState<SelectionPayload | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [deletedDialog, setDeletedDialog] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [ruled, setRuled] = useState(false);
+
+  useEffect(() => {
+    try {
+      setRuled(window.localStorage.getItem("moonship:ruled") === "1");
+    } catch {
+      // Storage disabled: paper stays unruled.
+    }
+  }, []);
+
+  const toggleRuled = () => {
+    const next = !ruled;
+    setRuled(next);
+    try {
+      window.localStorage.setItem("moonship:ruled", next ? "1" : "0");
+    } catch {
+      // Not persisted, still applies for this session.
+    }
+  };
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -86,9 +108,7 @@ export function EditorScreen({ note }: { note: Note }) {
 
   // Realtime content: when this note changes on another device, merge it in.
   useEffect(() => {
-    const client = getSupabaseClient() as NotesClient | null;
-    if (!client) return;
-    const repository = createNotesRepository(client);
+    const repository = createApiRepository();
     return repository.subscribeToNote(note.id, (remote, event) => {
       if (event === "DELETE" || !remote) {
         removeRemoteNote(note.id);
@@ -166,20 +186,28 @@ export function EditorScreen({ note }: { note: Note }) {
     insertAfterActive({ id: uid("block"), kind: "drawing", strokes });
   };
 
-  const onPickImage = (file: File | undefined) => {
+  const onPickImage = async (file: File | undefined) => {
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result !== "string") return;
-      insertAfterActive({
-        id: uid("block"),
-        kind: "image",
-        url: reader.result,
-        alt: file.name,
-        caption: "",
+    let url: string;
+    try {
+      url = await createApiRepository().uploadNoteImage(note.id, file);
+    } catch {
+      // Offline or unsupported format: embed the image inline instead.
+      url = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Unreadable file"));
+        reader.onerror = () => reject(reader.error ?? new Error("Unreadable file"));
+        reader.readAsDataURL(file);
       });
-    };
-    reader.readAsDataURL(file);
+    }
+    insertAfterActive({
+      id: uid("block"),
+      kind: "image",
+      url,
+      alt: file.name,
+      caption: "",
+    });
   };
 
   const syncActiveText = () => {
@@ -296,7 +324,19 @@ export function EditorScreen({ note }: { note: Note }) {
       data-selecting={selection ? "true" : "false"}
       className="min-h-dvh bg-card-cream text-ink md:py-6"
     >
-      <div className="relative mx-auto flex min-h-dvh w-full max-w-3xl flex-col rounded-none bg-card-cream px-5 pb-44 pt-4 md:min-h-[calc(100dvh-3rem)] md:rounded-sheet md:border md:border-ink/10 md:px-8 md:pb-48">
+      <div
+        className="relative mx-auto flex min-h-dvh w-full max-w-3xl flex-col rounded-none bg-card-cream px-5 pb-44 pt-4 md:min-h-[calc(100dvh-3rem)] md:rounded-sheet md:border md:border-ink/10 md:px-8 md:pb-48"
+        style={{
+          backgroundColor: note.color_theme,
+          // Ruled paper: one line per body line box (16px * 1.55 ≈ 25px).
+          ...(ruled
+            ? {
+                backgroundImage:
+                  "repeating-linear-gradient(to bottom, transparent 0, transparent 24px, rgba(20,20,20,0.09) 24px, rgba(20,20,20,0.09) 25px)",
+              }
+            : null),
+        }}
+      >
         <header className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -314,6 +354,48 @@ export function EditorScreen({ note }: { note: Note }) {
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="whitespace-nowrap text-[10px] font-medium leading-tight text-ink-soft">Shared to</span>
             <AvatarStack people={people} />
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setPaletteOpen((open) => !open)}
+                aria-label="Note colour"
+                aria-expanded={paletteOpen}
+                className="grid size-11 shrink-0 place-items-center rounded-full bg-[#E8DFC6] text-ink transition active:scale-95"
+              >
+                <Palette size={18} />
+              </button>
+              {paletteOpen ? (
+                <div className="absolute right-0 top-12 z-30 flex w-44 flex-wrap gap-2 rounded-2xl border border-ink/10 bg-white/95 p-3 shadow-card backdrop-blur">
+                  {NOTE_COLORS.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      aria-label={`Set note colour ${color}`}
+                      aria-pressed={note.color_theme === color}
+                      onClick={() => {
+                        safeUpdate({ color_theme: color });
+                        setPaletteOpen(false);
+                      }}
+                      className="size-8 rounded-full border border-ink/15 transition active:scale-90"
+                      style={{ backgroundColor: color }}
+                    />
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={toggleRuled}
+              aria-label="Ruled paper"
+              aria-pressed={ruled}
+              className={
+                ruled
+                  ? "grid size-11 shrink-0 place-items-center rounded-full bg-ink text-card-cream transition active:scale-95"
+                  : "grid size-11 shrink-0 place-items-center rounded-full bg-[#E8DFC6] text-ink transition active:scale-95"
+              }
+            >
+              <Ruler size={18} />
+            </button>
             <button
               type="button"
               onClick={() => setShareOpen(true)}
@@ -383,7 +465,7 @@ export function EditorScreen({ note }: { note: Note }) {
         accept="image/*"
         className="hidden"
         onChange={(event) => {
-          onPickImage(event.target.files?.[0]);
+          void onPickImage(event.target.files?.[0]);
           event.target.value = "";
         }}
       />
@@ -421,7 +503,7 @@ export function EditorScreen({ note }: { note: Note }) {
 
       <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} note={note} />
 
-      {deletedDialog ? (
+      {deletedDialog || note.deleted_at ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 px-6 backdrop-blur-sm">
           <div
             role="alertdialog"
@@ -448,6 +530,7 @@ export function EditorScreen({ note }: { note: Note }) {
               </button>
               <button
                 type="button"
+                autoFocus
                 onClick={() => {
                   try {
                     restoreNote(note.id);

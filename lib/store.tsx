@@ -11,20 +11,18 @@ import {
   type ReactNode,
 } from "react";
 import {
-  ensureProfile,
+  currentProfile,
   saveProfile as saveProfileRemote,
   signInWithEmail,
   signOutOfSupabase,
   signUpWithEmail,
-} from "./supabase/auth";
-import { getSupabaseClient } from "./supabase/client";
-import { connectRemote } from "./supabase/remote";
+} from "./api/auth";
+import { api, createApiRepository } from "./api/repository";
 import {
   NoteConflictError,
-  type NotesClient,
   type NotesRepository,
   type ShareLink,
-} from "./supabase/notes-repository";
+} from "./repository";
 import type {
   Block,
   Category,
@@ -37,9 +35,9 @@ import type {
   Profile,
   ViewMode,
 } from "./types";
-import { safeParse, slugify, uid, uuid } from "./utils";
+import { slugify, uid, uuid } from "./utils";
 
-const STORAGE_KEY = "notes-app:v3";
+const VIEW_MODE_KEY = "moonship:view-mode";
 
 export type AuthStatus = "loading" | "local" | "signed-out" | "onboarding" | "ready";
 
@@ -71,7 +69,7 @@ interface UndoEntry {
   note: Note;
 }
 
-const LOCAL_PROFILE: Profile = {
+const EMPTY_PROFILE: Profile = {
   id: "local",
   email: "",
   full_name: "Local user",
@@ -79,12 +77,6 @@ const LOCAL_PROFILE: Profile = {
   avatar_url: null,
   created_at: "",
 };
-
-interface PersistedState {
-  notes: Note[];
-  categories: Category[];
-  viewMode: ViewMode;
-}
 
 export interface CreateNoteInput {
   title?: string;
@@ -97,9 +89,9 @@ export interface CreateNoteInput {
 
 interface NotesContextValue {
   hydrated: boolean;
-  /** "cloud" once the Supabase session is connected, "local" for the on-device store. */
+  /** "cloud" once the server session is connected (the self-hosted API). */
   syncMode: "local" | "cloud";
-  /** Where the auth gate is: loading, local (no Supabase), signed-out, onboarding or ready. */
+  /** Where the auth gate is: loading, signed-out, onboarding or ready. */
   authStatus: AuthStatus;
   profile: Profile;
   signIn: (email: string, password: string) => Promise<void>;
@@ -117,6 +109,8 @@ interface NotesContextValue {
   setViewMode: (mode: ViewMode) => void;
   setActiveFilter: (filter: FilterKey) => void;
   getNote: (id: string) => Note | undefined;
+  /** Includes soft-deleted notes, so the editor can stay mounted and show the 410 dialog. */
+  getNoteIncludingDeleted: (id: string) => Note | undefined;
   childNotes: (collectionId: string) => Note[];
   notesForFilter: (filter: FilterKey) => Note[];
   filterCounts: () => Record<string, number>;
@@ -142,7 +136,8 @@ interface NotesContextValue {
   /** Apply a note that arrived from realtime without echoing it back. */
   applyRemoteNote: (note: Note) => void;
   removeRemoteNote: (noteId: string) => void;
-  sortWithAI: () => number;
+  /** Re-file every note with AI and return how many were updated. */
+  sortWithAI: () => Promise<number>;
 }
 
 const NotesContext = createContext<NotesContextValue | null>(null);
@@ -169,13 +164,6 @@ function textOf(note: Note): string {
   return `${note.title} ${blocks}`.toLowerCase();
 }
 
-const AI_RULES: Array<{ slug: string; keywords: string[] }> = [
-  { slug: "lectures", keywords: ["lecture", "sprint", "class", "study", "phase", "prototype", "test"] },
-  { slug: "design", keywords: ["design", "moodboard", "sketch", "type", "palette", "launch", "specimen"] },
-  { slug: "personal", keywords: ["grocery", "groceries", "read", "book", "personal", "buy"] },
-  { slug: "ideas", keywords: ["idea", "retro", "voice", "standup", "parking"] },
-];
-
 export function NotesProvider({ children }: { children: ReactNode }) {
   const [notes, setNotes] = useState<Note[]>([]);
   /** LIFO stack backing the undo snackbar; snapshots survive a purge. */
@@ -184,7 +172,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const [viewMode, setViewModeState] = useState<ViewMode>("grid");
   const [activeFilter, setActiveFilter] = useState<FilterKey>("all");
   const [hydrated, setHydrated] = useState(false);
-  const [profile, setProfile] = useState<Profile>(LOCAL_PROFILE);
+  const [profile, setProfile] = useState<Profile>(EMPTY_PROFILE);
   const [authStatus, setAuthStatus] = useState<AuthStatus>("loading");
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [syncMode, setSyncMode] = useState<"local" | "cloud">("local");
@@ -194,89 +182,71 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const pendingSince = useRef<number | null>(null);
 
   useEffect(() => {
-    const stored = safeParse<PersistedState | null>(localStorage.getItem(STORAGE_KEY), null);
-    if (stored?.notes?.length) {
-      setNotes(stored.notes);
-      setCategories(stored.categories ?? []);
-      setViewModeState(stored.viewMode ?? "grid");
+    try {
+      const stored = window.localStorage.getItem(VIEW_MODE_KEY);
+      if (stored === "grid" || stored === "list") setViewModeState(stored);
+    } catch {
+      /* storage disabled: keep the default */
     }
-    setHydrated(true);
-
-    const client = getSupabaseClient() as NotesClient | null;
-    if (!client) {
-      setAuthStatus("local");
-      return;
-    }
-
-    let cancelled = false;
-    let bootstrapping = false;
-
-    const bootstrap = async (user: {
-      id: string;
-      email?: string | null;
-      user_metadata?: Record<string, unknown> | null;
-    }) => {
-      if (cancelled || bootstrapping) return;
-      bootstrapping = true;
-      try {
-        const nextProfile = await ensureProfile(user);
-        if (cancelled) return;
-        setProfile(nextProfile);
-        setNotes([]);
-        setCategories([]);
-        setCollaborators([]);
-
-        const bridge = await connectRemote();
-        if (bridge && !cancelled) {
-          remoteRef.current = { repository: bridge.repository };
-          setProfile(bridge.profile);
-          const [remoteNotes, remoteCategories] = await Promise.all([
-            bridge.repository.listNotes(),
-            bridge.repository.listCategories(),
-          ]);
-          if (cancelled) return;
-          lastSyncedNotes.current = new Map(remoteNotes.map((note) => [note.id, note]));
-          lastSyncedCategories.current = new Map(
-            remoteCategories.map((category) => [category.id, category]),
-          );
-          setNotes(remoteNotes);
-          setCategories(remoteCategories);
-          setSyncMode("cloud");
-        }
-        if (cancelled) return;
-        setAuthStatus(nextProfile.username ? "ready" : "onboarding");
-      } catch (error) {
-        console.warn("[cloud] bootstrap failed", error);
-        if (!cancelled) setAuthStatus("ready");
-      } finally {
-        bootstrapping = false;
-      }
-    };
-
-    const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
-      if (cancelled) return;
-      if (!session?.user) {
-        setAuthStatus("signed-out");
-        return;
-      }
-      // Supabase advises not to await its calls inside this callback.
-      window.setTimeout(() => void bootstrap(session.user), 0);
-    });
-
-    return () => {
-      cancelled = true;
-      listener.subscription.unsubscribe();
-    };
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
-    const payload: PersistedState = { notes, categories, viewMode };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-  }, [notes, categories, viewMode, hydrated]);
+    try {
+      window.localStorage.setItem(VIEW_MODE_KEY, viewMode);
+    } catch {
+      /* ignore */
+    }
+  }, [viewMode]);
 
-  // Push local mutations to Supabase (debounced with a max wait so a long
-  // editing session still reaches the server). Categories go first so foreign
+  /** Load (or reload) the signed-in session and everything it can see. */
+  const bootstrap = useCallback(async () => {
+    const nextProfile = await currentProfile();
+    if (!nextProfile) {
+      remoteRef.current = null;
+      lastSyncedNotes.current.clear();
+      lastSyncedCategories.current.clear();
+      setProfile(EMPTY_PROFILE);
+      setNotes([]);
+      setCategories([]);
+      setCollaborators([]);
+      setSyncMode("local");
+      setAuthStatus("signed-out");
+      return;
+    }
+
+    setProfile(nextProfile);
+    const repository = createApiRepository();
+    remoteRef.current = { repository };
+    const [remoteNotes, remoteCategories] = await Promise.all([
+      repository.listNotes(),
+      repository.listCategories(),
+    ]);
+    lastSyncedNotes.current = new Map(remoteNotes.map((note) => [note.id, note]));
+    lastSyncedCategories.current = new Map(remoteCategories.map((category) => [category.id, category]));
+    setNotes(remoteNotes);
+    setCategories(remoteCategories);
+    setCollaborators([]);
+    setSyncMode("cloud");
+    setAuthStatus(nextProfile.username ? "ready" : "onboarding");
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void bootstrap()
+      .catch((error) => {
+        console.warn("[api] could not restore the session", error);
+        if (!cancelled) setAuthStatus("signed-out");
+      })
+      .finally(() => {
+        if (!cancelled) setHydrated(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [bootstrap]);
+
+  // Push local mutations to the server (debounced with a max wait so a long
+  // editing session still reaches the backend). Categories go first so foreign
   // keys resolve, and updates are compare-and-set on updated_at.
   useEffect(() => {
     const remote = remoteRef.current;
@@ -343,6 +313,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
                     is_pinned: note.is_pinned,
                     ai_summary: note.ai_summary,
                     ai_confidence: note.ai_confidence,
+                    deleted_at: note.deleted_at ?? null,
                   },
                   { expectedUpdatedAt: previous.updated_at },
                 );
@@ -371,7 +342,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
             lastSyncedNotes.current.delete(id);
           }
         } catch (error) {
-          console.warn("[cloud] sync failed - will retry on the next change", error);
+          console.warn("[api] sync failed - will retry on the next change", error);
         }
       })();
     }, waited > 1500 ? 0 : 450);
@@ -381,15 +352,20 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
   const setViewMode = useCallback((mode: ViewMode) => setViewModeState(mode), []);
 
-  const patchNote = useCallback((noteId: string, updater: (note: Note) => Note) => {
-    setNotes((prev) => prev.map((note) => (note.id === noteId ? updater(note) : note)));
-  }, []);
+  /** Every mutator goes through here, so a soft-deleted note can never be patched. */
+  const patchNote = useCallback(
+    (noteId: string, updater: (note: Note) => Note) => {
+      const target = notes.find((note) => note.id === noteId);
+      if (target?.deleted_at) throw new NoteDeletedError(noteId);
+      setNotes((prev) => prev.map((note) => (note.id === noteId ? updater(note) : note)));
+    },
+    [notes],
+  );
 
   /**
    * Merge a realtime note into local state. If the local copy has unsaved
    * edits we keep them (the next push resolves the conflict with the server),
-   * otherwise we take the server copy. The synced baseline always moves to the
-   * server row so expectedUpdatedAt is the real timestamp.
+   * otherwise we take the server copy.
    */
   const applyRemoteNote = useCallback((note: Note) => {
     setNotes((prev) =>
@@ -408,13 +384,22 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     setNotes((prev) => prev.filter((note) => note.id !== noteId && note.parent_collection_id !== noteId));
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    await signInWithEmail(email, password);
-  }, []);
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      await signInWithEmail(email, password);
+      await bootstrap();
+    },
+    [bootstrap],
+  );
 
-  const signUp = useCallback(async (email: string, password: string) => {
-    return signUpWithEmail(email, password);
-  }, []);
+  const signUp = useCallback(
+    async (email: string, password: string) => {
+      const needsConfirmation = await signUpWithEmail(email, password);
+      await bootstrap();
+      return needsConfirmation;
+    },
+    [bootstrap],
+  );
 
   const signOut = useCallback(async () => {
     await signOutOfSupabase();
@@ -424,10 +409,9 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     setNotes([]);
     setCategories([]);
     setCollaborators([]);
-    setProfile(LOCAL_PROFILE);
+    setProfile(EMPTY_PROFILE);
     setSyncMode("local");
     setAuthStatus("signed-out");
-    localStorage.removeItem(STORAGE_KEY);
   }, []);
 
   const saveProfile = useCallback(
@@ -448,7 +432,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const inviteCollaborator = useCallback(
     async (noteId: string, email: string, role: CollaboratorRole = "editor") => {
       const repository = remoteRef.current?.repository;
-      if (!repository) throw new Error("Cloud mode is not connected");
+      if (!repository) throw new Error("You are not connected to the server");
       await repository.addCollaborator(noteId, email, role);
       setCollaborators(await repository.listCollaborators(noteId));
     },
@@ -465,6 +449,10 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const liveNotes = useMemo(() => notes.filter((note) => !note.deleted_at), [notes]);
 
   const getNote = useCallback((id: string) => liveNotes.find((note) => note.id === id), [liveNotes]);
+  const getNoteIncludingDeleted = useCallback(
+    (id: string) => notes.find((note) => note.id === id),
+    [notes],
+  );
 
   const childNotes = useCallback(
     (collectionId: string) =>
@@ -598,29 +586,32 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     [patchNote],
   );
 
-  const createNote = useCallback((input?: CreateNoteInput): Note => {
-    const timestamp = nowIso();
-    const note: Note = {
-      id: uuid(),
-      owner_id: profile.id,
-      parent_collection_id: input?.parentCollectionId ?? null,
-      category_id: input?.categoryId ?? null,
-      title: input?.title ?? "Untitled Note",
-      note_type: input?.noteType ?? "text",
-      content: [{ id: uid("block"), kind: "paragraph", text: "" }],
-      cover_image_url: null,
-      color_theme: input?.colorTheme ?? "#F5EED8",
-      emoji_badge: input?.emojiBadge ?? null,
-      is_favorite: false,
-      is_pinned: false,
-      ai_summary: null,
-      ai_confidence: null,
-      created_at: timestamp,
-      updated_at: timestamp,
-    };
-    setNotes((prev) => [note, ...prev]);
-    return note;
-  }, [profile.id]);
+  const createNote = useCallback(
+    (input?: CreateNoteInput): Note => {
+      const timestamp = nowIso();
+      const note: Note = {
+        id: uuid(),
+        owner_id: profile.id,
+        parent_collection_id: input?.parentCollectionId ?? null,
+        category_id: input?.categoryId ?? null,
+        title: input?.title ?? "Untitled Note",
+        note_type: input?.noteType ?? "text",
+        content: [{ id: uid("block"), kind: "paragraph", text: "" }],
+        cover_image_url: null,
+        color_theme: input?.colorTheme ?? "#F5EED8",
+        emoji_badge: input?.emojiBadge ?? null,
+        is_favorite: false,
+        is_pinned: false,
+        ai_summary: null,
+        ai_confidence: null,
+        created_at: timestamp,
+        updated_at: timestamp,
+      };
+      setNotes((prev) => [note, ...prev]);
+      return note;
+    },
+    [profile.id],
+  );
 
   /**
    * Soft delete: `updated_at` is left untouched so undo restores the same id,
@@ -718,22 +709,22 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  const sortWithAI = useCallback((): number => {
-    let changed = 0;
-    setNotes((prev) =>
-      prev.map((note) => {
-        if (note.note_type === "collection") return note;
-        const haystack = textOf(note);
-        const rule = AI_RULES.find((entry) => entry.keywords.some((word) => haystack.includes(word)));
-        if (!rule) return note;
-        const category = categories.find((item) => item.slug === rule.slug);
-        if (!category || note.category_id === category.id) return note;
-        changed += 1;
-        return { ...note, category_id: category.id };
-      }),
-    );
-    return changed;
-  }, [categories]);
+  const sortWithAI = useCallback(async (): Promise<number> => {
+    if (!remoteRef.current) return 0;
+    const result = await api<{ updated: number; notes: Note[] }>("/api/ai/resort-all", {
+      method: "POST",
+    });
+    if (result.notes.length > 0) {
+      setNotes((prev) =>
+        prev.map((note) => result.notes.find((saved) => saved.id === note.id) ?? note),
+      );
+      for (const saved of result.notes) lastSyncedNotes.current.set(saved.id, saved);
+    }
+    const categoriesNow = await remoteRef.current.repository.listCategories();
+    lastSyncedCategories.current = new Map(categoriesNow.map((category) => [category.id, category]));
+    setCategories(categoriesNow);
+    return result.updated;
+  }, []);
 
   const value = useMemo<NotesContextValue>(
     () => ({
@@ -756,6 +747,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       setViewMode,
       setActiveFilter,
       getNote,
+      getNoteIncludingDeleted,
       childNotes,
       notesForFilter,
       filterCounts,
@@ -799,6 +791,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       activeFilter,
       setViewMode,
       getNote,
+      getNoteIncludingDeleted,
       childNotes,
       notesForFilter,
       filterCounts,

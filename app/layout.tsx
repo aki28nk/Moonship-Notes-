@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { AppUpdateBanner } from "@/components/app-update-banner";
 import { AuthGate } from "@/components/auth/auth-gate";
 import { ServiceWorkerRegistrar } from "@/components/service-worker-registrar";
 import { NotesProvider } from "@/lib/store";
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <AuthGate>{children}</AuthGate>
         </NotesProvider>
         <ServiceWorkerRegistrar />
+        <AppUpdateBanner />
       </body>
     </html>
   );

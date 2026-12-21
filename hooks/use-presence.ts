@@ -1,74 +1,70 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getSupabaseClient } from "@/lib/supabase/client";
-import {
-  joinNotePresence,
-  type NotesClient,
-  type PresenceSession,
-} from "@/lib/supabase/notes-repository";
+import { useNotes } from "@/lib/store";
 import type { Presence } from "@/lib/types";
 
+const TTL_MS = 30_000;
+
 /**
- * Live collaborator presence for a note. Joins the realtime presence channel
- * when Supabase is configured and the user has a session; otherwise it stays
- * empty (no mock collaborators).
+ * Live collaborator presence for a note over server-sent events. Each client
+ * posts a heartbeat with the block it is editing; the stream lists everyone
+ * active in the last 30s. No mock collaborators - an empty room is empty.
  */
 export function usePresence(
   noteId: string,
   blockIds: string[],
   activeBlockId: string | null = null,
 ): Presence[] {
-  const [live, setLive] = useState<Presence[] | null>(null);
-  const [remote, setRemote] = useState(false);
-  const sessionRef = useRef<PresenceSession | null>(null);
+  const { profile } = useNotes();
+  const [users, setUsers] = useState<Presence[]>([]);
+  const activeRef = useRef<string | null>(activeBlockId);
+  void blockIds;
 
   useEffect(() => {
-    const client = getSupabaseClient() as NotesClient | null;
-    if (!client) return;
+    activeRef.current = activeBlockId;
+  }, [activeBlockId]);
 
+  useEffect(() => {
     let cancelled = false;
-    let session: PresenceSession | null = null;
 
-    const setup = async () => {
-      const { data } = await client.auth.getUser();
-      const user = data.user;
-      if (!user || cancelled || session) return;
-      session = joinNotePresence(
-        client,
-        noteId,
-        {
-          id: user.id,
-          full_name:
-            (user.user_metadata as { full_name?: string } | null)?.full_name ?? "Guest",
-          avatar_color: "#F8D856",
-        },
-        (users) => {
-          if (!cancelled) setLive(users.filter((person) => person.user_id !== user.id));
-        },
-      );
-      sessionRef.current = session;
-      setRemote(true);
+    const heartbeat = () => {
+      if (cancelled) return;
+      void fetch("/api/presence", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ noteId, blockId: activeRef.current }),
+      }).catch(() => {
+        /* offline: the stream will retry */
+      });
     };
 
-    void setup();
-    const { data: authListener } = client.auth.onAuthStateChange((_event, authSession) => {
-      if (authSession?.user) void setup();
-    });
+    heartbeat();
+    const beat = window.setInterval(heartbeat, 10_000);
+
+    const source = new EventSource(`/api/presence?noteId=${encodeURIComponent(noteId)}`);
+    source.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data) as { users?: Presence[] };
+        const now = Date.now();
+        setUsers(
+          (data.users ?? []).filter(
+            (person) => person.user_id !== profile.id && now - person.updated_at < TTL_MS,
+          ),
+        );
+      } catch {
+        /* ignore malformed frame */
+      }
+    };
 
     return () => {
       cancelled = true;
-      setRemote(false);
-      setLive(null);
-      authListener.subscription.unsubscribe();
-      void session?.leave();
-      if (sessionRef.current === session) sessionRef.current = null;
+      window.clearInterval(beat);
+      source.close();
+      setUsers([]);
     };
-  }, [noteId]);
+  }, [noteId, profile.id]);
 
-  useEffect(() => {
-    void sessionRef.current?.trackBlock(activeBlockId);
-  }, [activeBlockId]);
-
-  return useMemo(() => (remote ? live ?? [] : []), [remote, live]);
+  return useMemo(() => users, [users]);
 }

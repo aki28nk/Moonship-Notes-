@@ -9,8 +9,49 @@ import type { Note } from "@/lib/types";
 
 export function CollectionView({ note }: { note: Note }) {
   const router = useRouter();
-  const { childNotes, createNote } = useNotes();
+  const { childNotes, createNote, restoreNote } = useNotes();
   const children = childNotes(note.id);
+
+  // A collection can be soft-deleted while it is open (or opened from a stale
+  // link). Its children are deleted with it, so every mutator would throw:
+  // show the 410 state instead.
+  if (note.deleted_at) {
+    return (
+      <main className="grid min-h-dvh place-items-center bg-card-cream px-6 text-center text-ink">
+        <div>
+          <p className="text-4xl" aria-hidden>
+            🗑️
+          </p>
+          <h1 className="mt-3 text-2xl font-semibold">This collection was deleted</h1>
+          <p className="mt-1 text-sm text-ink-soft">
+            Undo the delete to keep working in it, or go back.
+          </p>
+          <div className="mt-5 flex justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push("/")}
+              className="rounded-full px-4 py-2.5 text-sm font-medium text-ink-soft transition hover:bg-black/5"
+            >
+              Back to notes
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  restoreNote(note.id);
+                } catch {
+                  router.push("/");
+                }
+              }}
+              className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-card-cream transition active:scale-95"
+            >
+              Undo
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-dvh bg-card-cream text-ink">

@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NotePurgedError, useNotes } from "@/lib/store";
 
 /** Material-style undo window. Librarian's brief: 5s is the common default. */
@@ -17,29 +17,37 @@ const PURGED_MESSAGE_MS = 2500;
  *   "Note no longer recoverable" instead of leaving a dead Undo button.
  */
 export function UndoSnackbar() {
-  const { lastDeletedNote, undoDelete, dismissUndo } = useNotes();
-  const [purged, setPurged] = useState(false);
+  const { lastDeletedNote, restoreNote, dismissUndo } = useNotes();
+  // Which note's purge message is showing - keyed by id so a new delete resets it.
+  const [purgedFor, setPurgedFor] = useState<string | null>(null);
   const noteId = lastDeletedNote?.id ?? null;
+  const purged = noteId !== null && purgedFor === noteId;
+  // Fresh value for stale closures: an exiting snackbar must not undo the
+  // note that became the stack top after it was dismissed.
+  const topIdRef = useRef<string | null>(noteId);
+  topIdRef.current = noteId;
 
   useEffect(() => {
     if (!noteId) return;
-    setPurged(false);
-    const timer = window.setTimeout(() => dismissUndo(noteId), UNDO_WINDOW_MS);
+    const timer = window.setTimeout(
+      () => dismissUndo(noteId),
+      purged ? PURGED_MESSAGE_MS : UNDO_WINDOW_MS,
+    );
     return () => window.clearTimeout(timer);
-  }, [noteId, dismissUndo]);
+  }, [noteId, purged, dismissUndo]);
 
-  useEffect(() => {
-    if (!purged || !noteId) return;
-    const timer = window.setTimeout(() => dismissUndo(noteId), PURGED_MESSAGE_MS);
-    return () => window.clearTimeout(timer);
-  }, [purged, noteId, dismissUndo]);
-
+  /**
+   * Restore by id, not by popping the stack: during the exit animation the
+   * displayed snackbar may already be stale, and a blind pop would restore
+   * whatever note is on top now.
+   */
   const onUndo = () => {
+    if (!noteId || topIdRef.current !== noteId) return;
     try {
-      undoDelete();
+      restoreNote(noteId);
     } catch (error) {
       if (error instanceof NotePurgedError) {
-        setPurged(true);
+        setPurgedFor(noteId);
         return;
       }
       throw error;

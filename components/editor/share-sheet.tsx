@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, Link2, Loader2, UserPlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNotes } from "@/lib/store";
-import type { ShareLink } from "@/lib/supabase/notes-repository";
+import type { ShareLink } from "@/lib/repository";
 import type { CollaboratorRole, Note } from "@/lib/types";
 import { cn, initials } from "@/lib/utils";
 
@@ -33,7 +33,7 @@ export function ShareSheet({ open, onClose, note }: ShareSheetProps) {
     if (!open) return;
     setCopied(false);
     void refreshCollaborators(note.id).catch(() => {
-      /* local demo mode has no backend - the list stays empty */
+      /* not connected: the list stays empty */
     });
   }, [open, note.id, refreshCollaborators]);
 
@@ -62,7 +62,7 @@ export function ShareSheet({ open, onClose, note }: ShareSheetProps) {
     try {
       const created = await createShareLink(note.id, nextRole);
       if (!created) {
-        setError("Connect Supabase and sign in to create share links.");
+        setError("Sign in again to create share links.");
         return;
       }
       setLink(created);

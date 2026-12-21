@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { AudioLines, Mic, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { startNativeSpeech, type SpeechSession } from "@/lib/native/speech";
 import { useNotes } from "@/lib/store";
 import { clockTime } from "@/lib/utils";
 
@@ -23,11 +24,14 @@ export function VoiceModal({ open, onClose, onCreated }: VoiceModalProps) {
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [transcript, setTranscript] = useState("");
+  /** Live, not-yet-final native recognition text. */
+  const [interim, setInterim] = useState("");
   const [error, setError] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const nativeSpeechRef = useRef<SpeechSession | null>(null);
 
   const stopTracks = () => {
     recorderRef.current?.stream.getTracks().forEach((track) => track.stop());
@@ -37,8 +41,11 @@ export function VoiceModal({ open, onClose, onCreated }: VoiceModalProps) {
     recorderRef.current?.state === "recording" && recorderRef.current.stop();
     recognitionRef.current?.stop();
     recognitionRef.current = null;
+    void nativeSpeechRef.current?.stop();
+    nativeSpeechRef.current = null;
     if (timerRef.current) window.clearInterval(timerRef.current);
     timerRef.current = null;
+    setInterim("");
     setRecording(false);
   };
 
@@ -70,10 +77,25 @@ export function VoiceModal({ open, onClose, onCreated }: VoiceModalProps) {
       setSeconds(0);
       timerRef.current = window.setInterval(() => setSeconds((value) => value + 1), 1000);
 
-      const SpeechRecognition =
-        (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
-          .SpeechRecognition ??
-        (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
+      // Native bridge first: the Android WebView has no SpeechRecognition.
+      const native = await startNativeSpeech({
+        onText: (chunk, final) => {
+          if (final) {
+            setTranscript((prev) => `${prev} ${chunk}`.trim());
+            setInterim("");
+          } else {
+            setInterim(chunk);
+          }
+        },
+        onError: setError,
+      });
+      if (native) nativeSpeechRef.current = native;
+
+      const SpeechRecognition = native
+        ? undefined
+        : (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
+            .SpeechRecognition ??
+          (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
       if (SpeechRecognition) {
         const recognition = new SpeechRecognition() as {
           continuous: boolean;
@@ -102,7 +124,7 @@ export function VoiceModal({ open, onClose, onCreated }: VoiceModalProps) {
 
   const finish = (asText?: string) => {
     stopRecording();
-    const text = (asText ?? transcript).trim();
+    const text = (asText ?? `${transcript} ${interim}`).trim();
     const note = createNote({
       title: text ? `Voice memo · ${text.slice(0, 32)}` : `Voice memo · ${clockTime(seconds)}`,
       noteType: "voice",
@@ -188,8 +210,11 @@ export function VoiceModal({ open, onClose, onCreated }: VoiceModalProps) {
                 Transcript
               </span>
               <textarea
-                value={transcript}
-                onChange={(event) => setTranscript(event.target.value)}
+                value={[transcript, interim].filter(Boolean).join(" ")}
+                onChange={(event) => {
+                  setInterim("");
+                  setTranscript(event.target.value);
+                }}
                 rows={3}
                 placeholder="Live transcript appears here - or type it yourself."
                 className="w-full resize-none rounded-2xl border border-hairline bg-[#0f0f11] p-3 text-sm text-white placeholder:text-muted/70 outline-none focus:border-white/40"
