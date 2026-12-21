@@ -39,6 +39,21 @@ pnpm dev
 
 `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are required. Database migrations live in `supabase/migrations/` - apply them to your Supabase project before running.
 
+## Backend setup
+
+The whole backend is in `supabase/migrations/0001_init.sql`: the five tables, indexes, the `updated_at` and `handle_new_user` triggers, Row Level Security policies, share-link RPCs, realtime publication and the `note-images` storage bucket.
+
+```bash
+# linked Supabase project
+pnpm dlx supabase link --project-ref <ref>
+pnpm dlx supabase db push
+
+# or against any Postgres database
+psql "$DATABASE_URL" -f supabase/migrations/0001_init.sql
+```
+
+The client contract Max codes against is `lib/supabase/notes-repository.ts` (`createNotesRepository(client)` + `joinNotePresence(...)`): notes CRUD and checklist toggles, categories, collaborators with roles, share links by token, image uploads and realtime subscriptions. It maps rows onto the exact `Note` / `Category` / `Collaborator` shapes in `lib/types.ts`, so the screens don't change when the local store is swapped for Supabase. Details and RLS table are in `supabase/README.md`.
+
 ## Design
 
 High-contrast dark dashboard (`#0A0A0A`) paired with a warm cream editor (`#F5EED8`), pastel note cards, and a bright marker highlight (`#FDE047`). Exact tokens are in `SPEC.md`.

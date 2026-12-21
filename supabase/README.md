@@ -1,0 +1,58 @@
+# Moonship Notes backend
+
+Everything lives in `migrations/0001_init.sql`.
+
+## Apply
+
+```bash
+pnpm dlx supabase link --project-ref <ref>   # once
+pnpm dlx supabase db push
+```
+
+Or against a plain Postgres database:
+
+```bash
+psql "$DATABASE_URL" -f supabase/migrations/0001_init.sql
+```
+
+Storage and realtime policies assume a Supabase project (the `storage` schema and the `supabase_realtime` publication). On plain Postgres those sections are skipped or fail harmlessly - run it on Supabase.
+
+## What the migration creates
+
+| Table | Purpose | Access |
+| --- | --- | --- |
+| `profiles` | user profile, synced from `auth.users` | signed-in users read; own row write |
+| `categories` | per-user categories (AI or manual) | owner only |
+| `notes` | blocks in `content_json`, strokes in `drawings_svg` | owner full; collaborators read; editors update |
+| `note_collaborators` | per-note roles (`viewer` / `editor`) | note owner manages; members read |
+| `share_links` | token access with optional expiry | note owner only (public access via RPC) |
+
+Also included:
+
+- `notes_set_updated_at` trigger on `notes`.
+- `handle_new_user` trigger on `auth.users`: creates the profile and four starter categories.
+- `note-images` storage bucket, private, path `<note_id>/<file>` - members read, editors write.
+- Realtime publication for `notes` and `note_collaborators`.
+- RLS helper functions `owns_note`, `has_note_access`, `can_edit_note` (security definer, so policies don't recurse).
+
+## Share links
+
+`share_links` is never readable by the public. Two security definer RPCs handle token access:
+
+- `resolve_share_link(token)` -> `note_id`, `role`, `expires_at`
+- `get_shared_note(token)` -> the note row (read-only viewer access)
+
+Editor access through a token is not enabled in v1; invite the user as a collaborator for write access.
+
+## Client contract
+
+`lib/supabase/notes-repository.ts` is the typed API the UI store swaps onto:
+
+```ts
+const repo = createNotesRepository(getSupabaseClient()!);
+const notes = await repo.listNotes();
+await repo.toggleChecklistItem(noteId, blockId, itemId);
+const presence = joinNotePresence(client, noteId, profile, (users) => setUsers(users));
+```
+
+Shapes match `lib/types.ts`; row mapping (`noteFromRow`, `notePatchToRow`) stays in that file.
