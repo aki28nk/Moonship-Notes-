@@ -10,7 +10,7 @@ export function CollectionCard({ note }: { note: Note }) {
   const { childNotes } = useNotes();
   const count = childNotes(note.id).length;
 
-  const open = () => router.push(`/notes/${note.id}`);
+  const open = () => router.push(`/notes?id=${note.id}`);
 
   return (
     <div

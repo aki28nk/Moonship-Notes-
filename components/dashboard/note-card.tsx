@@ -25,7 +25,7 @@ export function NoteCard({ note }: { note: Note }) {
 
   const isImage = note.note_type === "image" && Boolean(note.cover_image_url);
 
-  const open = () => router.push(`/notes/${note.id}`);
+  const open = () => router.push(`/notes?id=${note.id}`);
 
   return (
     <div

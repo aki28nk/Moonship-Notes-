@@ -32,7 +32,7 @@ export function CollectionView({ note }: { note: Note }) {
                 categoryId: note.category_id,
                 title: "Untitled Note",
               });
-              router.push(`/notes/${created.id}`);
+              router.push(`/notes?id=${created.id}`);
             }}
             className="flex items-center gap-1.5 rounded-full bg-ink px-4 py-2.5 text-[13px] font-semibold text-card-cream transition active:scale-95"
           >

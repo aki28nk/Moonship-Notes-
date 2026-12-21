@@ -55,7 +55,7 @@ export default function DashboardPage() {
       <ActionDock
         onCreateNote={() => {
           const note = createNote();
-          router.push(`/notes/${note.id}`);
+          router.push(`/notes?id=${note.id}`);
         }}
         onVoiceNote={() => setVoiceOpen(true)}
       />
@@ -87,7 +87,7 @@ export default function DashboardPage() {
       <VoiceModal
         open={voiceOpen}
         onClose={() => setVoiceOpen(false)}
-        onCreated={(id) => router.push(`/notes/${id}`)}
+        onCreated={(id) => router.push(`/notes?id=${id}`)}
       />
 
       {toast ? (

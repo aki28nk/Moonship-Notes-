@@ -1,30 +1,38 @@
 "use client";
 
-import { useParams, useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import { CollectionView } from "@/components/editor/collection-view";
 import { EditorScreen } from "@/components/editor/editor-screen";
 import { useNotes } from "@/lib/store";
 
-export default function NotePage() {
-  const params = useParams<{ id: string }>();
+function RouteSkeleton() {
+  return (
+    <main className="min-h-dvh bg-card-cream p-5">
+      <div className="mx-auto max-w-3xl">
+        <div className="skeleton mb-6 h-11 w-11 rounded-full" />
+        <div className="skeleton mb-3 h-10 w-2/3 rounded-2xl" />
+        <div className="skeleton mb-2 h-4 w-full rounded-lg" />
+        <div className="skeleton mb-2 h-4 w-5/6 rounded-lg" />
+        <div className="skeleton h-4 w-3/4 rounded-lg" />
+      </div>
+    </main>
+  );
+}
+
+/**
+ * Note route. Uses a query param (`/notes?id=...`) instead of a dynamic
+ * segment so the app can be statically exported and bundled inside the APK.
+ */
+function NoteRoute() {
+  const params = useSearchParams();
   const router = useRouter();
   const { hydrated, getNote } = useNotes();
+  const id = params.get("id");
 
-  if (!hydrated) {
-    return (
-      <main className="min-h-dvh bg-card-cream p-5">
-        <div className="mx-auto max-w-3xl">
-          <div className="skeleton mb-6 h-11 w-11 rounded-full" />
-          <div className="skeleton mb-3 h-10 w-2/3 rounded-2xl" />
-          <div className="skeleton mb-2 h-4 w-full rounded-lg" />
-          <div className="skeleton mb-2 h-4 w-5/6 rounded-lg" />
-          <div className="skeleton h-4 w-3/4 rounded-lg" />
-        </div>
-      </main>
-    );
-  }
+  if (!hydrated) return <RouteSkeleton />;
 
-  const note = getNote(params.id);
+  const note = id ? getNote(id) : undefined;
 
   if (!note) {
     return (
@@ -50,4 +58,12 @@ export default function NotePage() {
   if (note.note_type === "collection") return <CollectionView note={note} />;
 
   return <EditorScreen note={note} />;
+}
+
+export default function NotePage() {
+  return (
+    <Suspense fallback={<RouteSkeleton />}>
+      <NoteRoute />
+    </Suspense>
+  );
 }

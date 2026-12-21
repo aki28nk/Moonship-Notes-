@@ -33,7 +33,7 @@ export function ShareSheet({ open, onClose, note }: ShareSheetProps) {
 
   const shareLink =
     token && typeof window !== "undefined"
-      ? `${window.location.origin}/notes/${note.id}?share=${token}`
+      ? `${window.location.origin}/notes?id=${note.id}&share=${token}`
       : "";
 
   const copyLink = async () => {

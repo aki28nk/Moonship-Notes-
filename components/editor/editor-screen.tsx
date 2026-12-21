@@ -284,7 +284,7 @@ export function EditorScreen({ note }: { note: Note }) {
             type="button"
             onClick={() =>
               note.parent_collection_id
-                ? router.push(`/notes/${note.parent_collection_id}`)
+                ? router.push(`/notes?id=${note.parent_collection_id}`)
                 : router.push("/")
             }
             aria-label="Back"

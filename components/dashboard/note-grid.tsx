@@ -14,11 +14,11 @@ function NoteRow({ note }: { note: Note }) {
     <div
       role="button"
       tabIndex={0}
-      onClick={() => router.push(`/notes/${note.id}`)}
+      onClick={() => router.push(`/notes?id=${note.id}`)}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          router.push(`/notes/${note.id}`);
+          router.push(`/notes?id=${note.id}`);
         }
       }}
       className="flex cursor-pointer items-center gap-3 rounded-2xl border border-hairline bg-surface p-3 text-white transition hover:border-[#3a3a3f]"
