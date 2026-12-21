@@ -9,16 +9,10 @@ import {
 } from "@/lib/supabase/notes-repository";
 import type { Presence } from "@/lib/types";
 
-const PEOPLE = [
-  { user_id: "u-maya", full_name: "Maya Chen", avatar_color: "#E67550" },
-  { user_id: "u-jonas", full_name: "Jonas Weber", avatar_color: "#9EC5E5" },
-  { user_id: "u-priya", full_name: "Priya Nair", avatar_color: "#B8E068" },
-];
-
 /**
- * Live collaborator presence for a note. When Supabase is configured and the
- * user has a session this joins the realtime presence channel (Ultron's
- * joinNotePresence); otherwise it cycles mock collaborators for the local demo.
+ * Live collaborator presence for a note. Joins the realtime presence channel
+ * when Supabase is configured and the user has a session; otherwise it stays
+ * empty (no mock collaborators).
  */
 export function usePresence(
   noteId: string,
@@ -27,7 +21,6 @@ export function usePresence(
 ): Presence[] {
   const [live, setLive] = useState<Presence[] | null>(null);
   const [remote, setRemote] = useState(false);
-  const [tick, setTick] = useState(0);
   const sessionRef = useRef<PresenceSession | null>(null);
 
   useEffect(() => {
@@ -77,19 +70,5 @@ export function usePresence(
     void sessionRef.current?.trackBlock(activeBlockId);
   }, [activeBlockId]);
 
-  useEffect(() => {
-    if (blockIds.length === 0) return;
-    const timer = window.setInterval(() => setTick((value) => value + 1), 4200);
-    return () => window.clearInterval(timer);
-  }, [blockIds.length]);
-
-  return useMemo(() => {
-    if (remote) return live ?? [];
-    if (!noteId || blockIds.length === 0) return [];
-    return PEOPLE.map((person, index) => ({
-      ...person,
-      block_id: blockIds[(tick + index * 2) % blockIds.length] ?? null,
-      updated_at: Date.now(),
-    }));
-  }, [remote, live, noteId, blockIds, tick]);
+  return useMemo(() => (remote ? live ?? [] : []), [remote, live]);
 }

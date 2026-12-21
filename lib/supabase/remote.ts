@@ -14,29 +14,17 @@ export interface RemoteBridge {
 }
 
 /**
- * Connect the UI to the Supabase backend. Uses the existing session when there
- * is one, otherwise tries an anonymous session so the app works before the
- * auth screens land. Returns null (and the store stays local) when Supabase is
- * not configured, anonymous sign-ins are disabled, or the network is down.
+ * Connect the UI to the Supabase backend for the current signed-in user.
+ * Returns null (and the store stays on-device) when Supabase is not
+ * configured, there is no session, or the network is down. Auth itself is
+ * handled by the auth gate, not here.
  */
 export async function connectRemote(): Promise<RemoteBridge | null> {
   const client = getSupabaseClient() as NotesClient | null;
   if (!client) return null;
 
   const current = await client.auth.getUser();
-  let user = current.data.user;
-
-  if (!user) {
-    const anonymous = await client.auth.signInAnonymously();
-    if (anonymous.error) {
-      console.info(
-        "[cloud] no session and anonymous sign-in unavailable - staying local:",
-        anonymous.error.message,
-      );
-      return null;
-    }
-    user = anonymous.data.user;
-  }
+  const user = current.data.user;
   if (!user) return null;
 
   const { data: row } = await client.from("profiles").select("*").eq("id", user.id).maybeSingle();

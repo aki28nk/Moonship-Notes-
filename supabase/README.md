@@ -55,16 +55,18 @@ Editor access through a token is not enabled in v1; invite the user as a collabo
    ```
 
    `SUPABASE_SERVICE_ROLE_KEY` is only for admin scripts - never ship it to the client.
-3. **Authentication -> Providers -> Anonymous sign-ins**: enable it. The app bootstraps an anonymous session while there is no login screen (`lib/supabase/remote.ts`), and falls back to local mode if it can't.
-4. **Apply the migration**: either paste `migrations/0001_init.sql` into the SQL Editor (easiest), or `pnpm dlx supabase link --project-ref <ref>` then `pnpm dlx supabase db push`.
-5. Nothing else: the migration creates the `note-images` bucket and its policies, and adds `notes` / `note_collaborators` to the realtime publication.
-6. Verify: open the app with the keys set, create a note, then in the SQL Editor check `select count(*) from notes;`. For collaboration, use two browser profiles (anonymous sessions are separate users) or invite a second account's email.
+3. **Authentication -> Providers -> Email**: keep it enabled. For local testing turn **Confirm email** off (otherwise a new account has to click the emailed link before signing in). No anonymous sign-ins are used any more - the app shows real sign-in/onboarding screens.
+4. **Apply the migrations** in order (`0001_init.sql`, `0002_avatars.sql`): paste them into the SQL Editor, or `pnpm dlx supabase link --project-ref <ref>` then `pnpm dlx supabase db push`.
+5. Nothing else: the migrations create the `note-images` and `avatars` buckets with policies, and add `notes` / `note_collaborators` to the realtime publication.
+6. Verify: open the app with the keys set, create an account, finish onboarding (@username), create a note, then in the SQL Editor check `select count(*) from notes;`. For collaboration, use two accounts/browser profiles and invite the second email from the share sheet.
 
 ## Share links: what exists and what's missing
 
 Backend (done): `createShareLink(noteId, role, expiresAt)` inserts a token row (owner-only RLS); `resolveShareLink(token)` calls `resolve_share_link` + `get_shared_note` and returns the note plus role for anonymous visitors.
 
-Still to wire (UI): the share sheet generates a local string instead of calling `createShareLink`, and there is no `/share/[token]` route that calls `resolveShareLink`. A minimal version is a server route that reads the token, calls the two RPCs with the anon client and renders a read-only note. Token holders are read-only in v1 (an `editor` token has no write path yet).
+Token consumer (done): `/share?token=<token>` renders a public read-only note through `resolveShareLink`, outside the auth gate.
+
+Still to wire (UI): the share sheet generates a local string instead of calling the store's `createShareLink`, and its invites are local state instead of `inviteCollaborator`. Token holders are read-only in v1 (an `editor` token has no write path yet).
 
 ## Client contract
 

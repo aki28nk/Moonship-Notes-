@@ -10,15 +10,27 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { mockCategories, mockCollaborators, mockNotes, mockProfile } from "./seed";
-import { isSupabaseConfigured } from "./supabase/client";
+import {
+  ensureProfile,
+  saveProfile as saveProfileRemote,
+  signInWithEmail,
+  signOutOfSupabase,
+  signUpWithEmail,
+} from "./supabase/auth";
+import { getSupabaseClient } from "./supabase/client";
 import { connectRemote } from "./supabase/remote";
-import { NoteConflictError, type NotesRepository } from "./supabase/notes-repository";
+import {
+  NoteConflictError,
+  type NotesClient,
+  type NotesRepository,
+  type ShareLink,
+} from "./supabase/notes-repository";
 import type {
   Block,
   Category,
   ChecklistBlock,
   Collaborator,
+  CollaboratorRole,
   FilterKey,
   Note,
   NoteType,
@@ -27,7 +39,18 @@ import type {
 } from "./types";
 import { safeParse, slugify, uid, uuid } from "./utils";
 
-const STORAGE_KEY = "notes-app:v1";
+const STORAGE_KEY = "notes-app:v2";
+
+export type AuthStatus = "loading" | "local" | "signed-out" | "onboarding" | "ready";
+
+const LOCAL_PROFILE: Profile = {
+  id: "local",
+  email: "",
+  full_name: "Local user",
+  username: null,
+  avatar_url: null,
+  created_at: "",
+};
 
 interface PersistedState {
   notes: Note[];
@@ -46,9 +69,18 @@ export interface CreateNoteInput {
 
 interface NotesContextValue {
   hydrated: boolean;
-  /** "cloud" once the Supabase session is connected, "local" for the demo store. */
+  /** "cloud" once the Supabase session is connected, "local" for the on-device store. */
   syncMode: "local" | "cloud";
+  /** Where the auth gate is: loading, local (no Supabase), signed-out, onboarding or ready. */
+  authStatus: AuthStatus;
   profile: Profile;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (email: string, password: string) => Promise<boolean>;
+  signOut: () => Promise<void>;
+  saveProfile: (input: { full_name: string; username: string; avatar_url: string | null }) => Promise<void>;
+  refreshCollaborators: (noteId: string) => Promise<void>;
+  inviteCollaborator: (noteId: string, email: string, role?: CollaboratorRole) => Promise<void>;
+  createShareLink: (noteId: string, role?: CollaboratorRole) => Promise<ShareLink | null>;
   notes: Note[];
   categories: Category[];
   collaborators: Collaborator[];
@@ -109,12 +141,14 @@ const AI_RULES: Array<{ slug: string; keywords: string[] }> = [
 ];
 
 export function NotesProvider({ children }: { children: ReactNode }) {
-  const [notes, setNotes] = useState<Note[]>(mockNotes);
-  const [categories, setCategories] = useState<Category[]>(mockCategories);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [viewMode, setViewModeState] = useState<ViewMode>("grid");
   const [activeFilter, setActiveFilter] = useState<FilterKey>("all");
   const [hydrated, setHydrated] = useState(false);
-  const [profile, setProfile] = useState<Profile>(mockProfile);
+  const [profile, setProfile] = useState<Profile>(LOCAL_PROFILE);
+  const [authStatus, setAuthStatus] = useState<AuthStatus>("loading");
+  const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [syncMode, setSyncMode] = useState<"local" | "cloud">("local");
   const remoteRef = useRef<{ repository: NotesRepository } | null>(null);
   const lastSyncedNotes = useRef<Map<string, Note>>(new Map());
@@ -125,36 +159,75 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     const stored = safeParse<PersistedState | null>(localStorage.getItem(STORAGE_KEY), null);
     if (stored?.notes?.length) {
       setNotes(stored.notes);
-      setCategories(stored.categories ?? mockCategories);
+      setCategories(stored.categories ?? []);
       setViewModeState(stored.viewMode ?? "grid");
     }
     setHydrated(true);
 
-    if (!isSupabaseConfigured()) return;
+    const client = getSupabaseClient() as NotesClient | null;
+    if (!client) {
+      setAuthStatus("local");
+      return;
+    }
+
     let cancelled = false;
-    void connectRemote().then(async (bridge) => {
-      if (!bridge || cancelled) return;
-      remoteRef.current = { repository: bridge.repository };
-      setProfile(bridge.profile);
+    let bootstrapping = false;
+
+    const bootstrap = async (user: {
+      id: string;
+      email?: string | null;
+      user_metadata?: Record<string, unknown> | null;
+    }) => {
+      if (cancelled || bootstrapping) return;
+      bootstrapping = true;
       try {
-        const [remoteNotes, remoteCategories] = await Promise.all([
-          bridge.repository.listNotes(),
-          bridge.repository.listCategories(),
-        ]);
+        const nextProfile = await ensureProfile(user);
         if (cancelled) return;
-        lastSyncedNotes.current = new Map(remoteNotes.map((note) => [note.id, note]));
-        lastSyncedCategories.current = new Map(
-          remoteCategories.map((category) => [category.id, category]),
-        );
-        setNotes(remoteNotes);
-        setCategories(remoteCategories);
-        setSyncMode("cloud");
+        setProfile(nextProfile);
+        setNotes([]);
+        setCategories([]);
+        setCollaborators([]);
+
+        const bridge = await connectRemote();
+        if (bridge && !cancelled) {
+          remoteRef.current = { repository: bridge.repository };
+          setProfile(bridge.profile);
+          const [remoteNotes, remoteCategories] = await Promise.all([
+            bridge.repository.listNotes(),
+            bridge.repository.listCategories(),
+          ]);
+          if (cancelled) return;
+          lastSyncedNotes.current = new Map(remoteNotes.map((note) => [note.id, note]));
+          lastSyncedCategories.current = new Map(
+            remoteCategories.map((category) => [category.id, category]),
+          );
+          setNotes(remoteNotes);
+          setCategories(remoteCategories);
+          setSyncMode("cloud");
+        }
+        if (cancelled) return;
+        setAuthStatus(nextProfile.username ? "ready" : "onboarding");
       } catch (error) {
-        console.warn("[cloud] initial load failed - staying local", error);
+        console.warn("[cloud] bootstrap failed", error);
+        if (!cancelled) setAuthStatus("ready");
+      } finally {
+        bootstrapping = false;
       }
+    };
+
+    const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
+      if (cancelled) return;
+      if (!session?.user) {
+        setAuthStatus("signed-out");
+        return;
+      }
+      // Supabase advises not to await its calls inside this callback.
+      window.setTimeout(() => void bootstrap(session.user), 0);
     });
+
     return () => {
       cancelled = true;
+      listener.subscription.unsubscribe();
     };
   }, []);
 
@@ -268,12 +341,6 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [notes, categories, syncMode]);
 
-  useEffect(() => {
-    if (!hydrated) return;
-    const payload: PersistedState = { notes, categories, viewMode };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-  }, [notes, categories, viewMode, hydrated]);
-
   const setViewMode = useCallback((mode: ViewMode) => setViewModeState(mode), []);
 
   const patchNote = useCallback((noteId: string, updater: (note: Note) => Note) => {
@@ -301,6 +368,59 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const removeRemoteNote = useCallback((noteId: string) => {
     lastSyncedNotes.current.delete(noteId);
     setNotes((prev) => prev.filter((note) => note.id !== noteId && note.parent_collection_id !== noteId));
+  }, []);
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    await signInWithEmail(email, password);
+  }, []);
+
+  const signUp = useCallback(async (email: string, password: string) => {
+    return signUpWithEmail(email, password);
+  }, []);
+
+  const signOut = useCallback(async () => {
+    await signOutOfSupabase();
+    remoteRef.current = null;
+    lastSyncedNotes.current.clear();
+    lastSyncedCategories.current.clear();
+    setNotes([]);
+    setCategories([]);
+    setCollaborators([]);
+    setProfile(LOCAL_PROFILE);
+    setSyncMode("local");
+    setAuthStatus("signed-out");
+    localStorage.removeItem(STORAGE_KEY);
+  }, []);
+
+  const saveProfile = useCallback(
+    async (input: { full_name: string; username: string; avatar_url: string | null }) => {
+      const saved = await saveProfileRemote(profile.id, input);
+      setProfile(saved);
+      setAuthStatus("ready");
+    },
+    [profile.id],
+  );
+
+  const refreshCollaborators = useCallback(async (noteId: string) => {
+    const repository = remoteRef.current?.repository;
+    if (!repository) return;
+    setCollaborators(await repository.listCollaborators(noteId));
+  }, []);
+
+  const inviteCollaborator = useCallback(
+    async (noteId: string, email: string, role: CollaboratorRole = "editor") => {
+      const repository = remoteRef.current?.repository;
+      if (!repository) throw new Error("Cloud mode is not connected");
+      await repository.addCollaborator(noteId, email, role);
+      setCollaborators(await repository.listCollaborators(noteId));
+    },
+    [],
+  );
+
+  const createShareLink = useCallback(async (noteId: string, role: CollaboratorRole = "viewer") => {
+    const repository = remoteRef.current?.repository;
+    if (!repository) return null;
+    return repository.createShareLink(noteId, role);
   }, []);
 
   const getNote = useCallback((id: string) => notes.find((note) => note.id === id), [notes]);
@@ -422,7 +542,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     const timestamp = nowIso();
     const note: Note = {
       id: uuid(),
-      owner_id: mockProfile.id,
+      owner_id: profile.id,
       parent_collection_id: input?.parentCollectionId ?? null,
       category_id: input?.categoryId ?? null,
       title: input?.title ?? "Untitled Note",
@@ -440,7 +560,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     };
     setNotes((prev) => [note, ...prev]);
     return note;
-  }, []);
+  }, [profile.id]);
 
   const deleteNote = useCallback((noteId: string) => {
     setNotes((prev) => prev.filter((note) => note.id !== noteId && note.parent_collection_id !== noteId));
@@ -450,7 +570,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     (name: string, emoji = "📝"): Category => {
       const category: Category = {
         id: uuid(),
-        user_id: mockProfile.id,
+        user_id: profile.id,
         name,
         slug: slugify(name),
         emoji,
@@ -461,7 +581,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       setCategories((prev) => [...prev, category]);
       return category;
     },
-    [],
+    [profile.id],
   );
 
   const deleteCategory = useCallback((categoryId: string) => {
@@ -494,10 +614,18 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     () => ({
       hydrated,
       syncMode,
+      authStatus,
       profile,
+      signIn,
+      signUp,
+      signOut,
+      saveProfile,
+      refreshCollaborators,
+      inviteCollaborator,
+      createShareLink,
       notes,
       categories,
-      collaborators: mockCollaborators,
+      collaborators,
       viewMode,
       activeFilter,
       setViewMode,
@@ -524,9 +652,18 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     [
       hydrated,
       syncMode,
+      authStatus,
       profile,
+      signIn,
+      signUp,
+      signOut,
+      saveProfile,
+      refreshCollaborators,
+      inviteCollaborator,
+      createShareLink,
       notes,
       categories,
+      collaborators,
       viewMode,
       activeFilter,
       setViewMode,
