@@ -39,9 +39,31 @@ import type {
 } from "./types";
 import { safeParse, slugify, uid, uuid } from "./utils";
 
-const STORAGE_KEY = "notes-app:v2";
+const STORAGE_KEY = "notes-app:v3";
 
 export type AuthStatus = "loading" | "local" | "signed-out" | "onboarding" | "ready";
+
+/** 410: the note was soft-deleted while an editor still had it open. */
+export class NoteDeletedError extends Error {
+  code = "NOTE_DELETED" as const;
+  noteId: string;
+  constructor(noteId: string) {
+    super("This note was deleted");
+    this.name = "NoteDeletedError";
+    this.noteId = noteId;
+  }
+}
+
+/** 410: undo arrived after the note was purged - never resurrect it. */
+export class NotePurgedError extends Error {
+  code = "NOTE_PURGED" as const;
+  noteId: string;
+  constructor(noteId: string) {
+    super("Note no longer recoverable");
+    this.name = "NotePurgedError";
+    this.noteId = noteId;
+  }
+}
 
 const LOCAL_PROFILE: Profile = {
   id: "local",
@@ -101,6 +123,12 @@ interface NotesContextValue {
   removeBlock: (noteId: string, blockId: string) => void;
   createNote: (input?: CreateNoteInput) => Note;
   deleteNote: (noteId: string) => void;
+  restoreNote: (noteId: string) => Note;
+  /** LIFO undo of the most recent delete; throws NotePurgedError when it is gone. */
+  undoDelete: () => Note;
+  purgeNote: (noteId: string) => void;
+  lastDeletedNote: Note | null;
+  searchNotes: (query: string) => Note[];
   createCategory: (name: string, emoji?: string) => Category;
   deleteCategory: (categoryId: string) => void;
   /** Apply a note that arrived from realtime without echoing it back. */
@@ -142,6 +170,8 @@ const AI_RULES: Array<{ slug: string; keywords: string[] }> = [
 
 export function NotesProvider({ children }: { children: ReactNode }) {
   const [notes, setNotes] = useState<Note[]>([]);
+  /** LIFO stack of deleted note ids backing the undo snackbar. */
+  const [deletedStack, setDeletedStack] = useState<string[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [viewMode, setViewModeState] = useState<ViewMode>("grid");
   const [activeFilter, setActiveFilter] = useState<FilterKey>("all");
@@ -423,40 +453,59 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     return repository.createShareLink(noteId, role);
   }, []);
 
-  const getNote = useCallback((id: string) => notes.find((note) => note.id === id), [notes]);
+  /** Soft-deleted notes stay in state for undo, but never reach the UI. */
+  const liveNotes = useMemo(() => notes.filter((note) => !note.deleted_at), [notes]);
+
+  const getNote = useCallback((id: string) => liveNotes.find((note) => note.id === id), [liveNotes]);
 
   const childNotes = useCallback(
     (collectionId: string) =>
-      notes
+      liveNotes
         .filter((note) => note.parent_collection_id === collectionId)
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
-    [notes],
+    [liveNotes],
   );
 
   const notesForFilter = useCallback(
     (filter: FilterKey) =>
-      notes
+      liveNotes
         .filter((note) => matchesFilter(note, filter))
         .sort((a, b) => {
           if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
           return b.updated_at.localeCompare(a.updated_at);
         }),
-    [notes],
+    [liveNotes],
   );
 
   const filterCounts = useCallback(() => {
     const counts: Record<string, number> = {
-      all: notes.length,
-      important: notes.filter((note) => note.is_favorite).length,
-      todo: notes.filter(
+      all: liveNotes.length,
+      important: liveNotes.filter((note) => note.is_favorite).length,
+      todo: liveNotes.filter(
         (note) => note.note_type === "checklist" || note.content.some((block) => block.kind === "checklist"),
       ).length,
     };
     for (const category of categories) {
-      counts[category.id] = notes.filter((note) => note.category_id === category.id).length;
+      counts[category.id] = liveNotes.filter((note) => note.category_id === category.id).length;
     }
     return counts;
-  }, [notes, categories]);
+  }, [liveNotes, categories]);
+
+  /** Literal term matching: regex/quote characters in the query are harmless. */
+  const searchNotes = useCallback(
+    (query: string) => {
+      const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      if (terms.length === 0) return notesForFilter("all");
+      const categoryName = new Map(categories.map((category) => [category.id, category.name.toLowerCase()]));
+      return liveNotes
+        .filter((note) => {
+          const haystack = `${textOf(note)} ${categoryName.get(note.category_id ?? "") ?? ""}`;
+          return terms.every((term) => haystack.includes(term));
+        })
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    },
+    [liveNotes, categories, notesForFilter],
+  );
 
   const toggleFavorite = useCallback(
     (noteId: string) =>
@@ -500,9 +549,12 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   );
 
   const updateNote = useCallback(
-    (noteId: string, patch: Partial<Note>) =>
-      patchNote(noteId, (note) => ({ ...note, ...patch, updated_at: patch.updated_at ?? nowIso() })),
-    [patchNote],
+    (noteId: string, patch: Partial<Note>) => {
+      const target = notes.find((note) => note.id === noteId);
+      if (target?.deleted_at) throw new NoteDeletedError(noteId);
+      patchNote(noteId, (note) => ({ ...note, ...patch, updated_at: patch.updated_at ?? nowIso() }));
+    },
+    [notes, patchNote],
   );
 
   const updateBlock = useCallback(
@@ -562,9 +614,56 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     return note;
   }, [profile.id]);
 
+  /**
+   * Soft delete: `updated_at` is left untouched so undo restores the same id,
+   * tags and list position. Children of a collection are deleted with it.
+   */
   const deleteNote = useCallback((noteId: string) => {
-    setNotes((prev) => prev.filter((note) => note.id !== noteId && note.parent_collection_id !== noteId));
+    const deletedAt = nowIso();
+    setNotes((prev) =>
+      prev.map((note) =>
+        note.id === noteId || note.parent_collection_id === noteId
+          ? { ...note, deleted_at: deletedAt }
+          : note,
+      ),
+    );
+    setDeletedStack((prev) => [...prev, noteId]);
   }, []);
+
+  const restoreNote = useCallback(
+    (noteId: string): Note => {
+      const target = notes.find((note) => note.id === noteId);
+      if (!target) throw new NotePurgedError(noteId);
+      if (!target.deleted_at) return target;
+      const deletedAt = target.deleted_at;
+      setNotes((prev) =>
+        prev.map((note) =>
+          note.id === noteId || (note.parent_collection_id === noteId && note.deleted_at === deletedAt)
+            ? { ...note, deleted_at: null }
+            : note,
+        ),
+      );
+      return { ...target, deleted_at: null };
+    },
+    [notes],
+  );
+
+  const undoDelete = useCallback((): Note => {
+    const noteId = deletedStack[deletedStack.length - 1];
+    if (!noteId) throw new NotePurgedError("undo-stack-empty");
+    setDeletedStack((prev) => prev.slice(0, -1));
+    return restoreNote(noteId);
+  }, [deletedStack, restoreNote]);
+
+  const purgeNote = useCallback((noteId: string) => {
+    setNotes((prev) => prev.filter((note) => note.id !== noteId && note.parent_collection_id !== noteId));
+    setDeletedStack((prev) => prev.filter((id) => id !== noteId));
+  }, []);
+
+  const lastDeletedNote = useMemo(() => {
+    const noteId = deletedStack[deletedStack.length - 1];
+    return noteId ? notes.find((note) => note.id === noteId) ?? null : null;
+  }, [deletedStack, notes]);
 
   const createCategory = useCallback(
     (name: string, emoji = "📝"): Category => {
@@ -623,7 +722,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       refreshCollaborators,
       inviteCollaborator,
       createShareLink,
-      notes,
+      notes: liveNotes,
       categories,
       collaborators,
       viewMode,
@@ -661,7 +760,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       refreshCollaborators,
       inviteCollaborator,
       createShareLink,
-      notes,
+      liveNotes,
       categories,
       collaborators,
       viewMode,

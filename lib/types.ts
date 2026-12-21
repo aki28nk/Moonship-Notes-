@@ -89,6 +89,8 @@ export interface Note {
   ai_confidence: number | null;
   created_at: string;
   updated_at: string;
+  /** Soft delete: the note is hidden but restorable until purged. */
+  deleted_at?: string | null;
 }
 
 export interface Category {
