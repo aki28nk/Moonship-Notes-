@@ -65,6 +65,12 @@ export class NotePurgedError extends Error {
   }
 }
 
+/** One undo entry: the id plus a snapshot, so the snackbar still knows the note after a purge. */
+interface UndoEntry {
+  id: string;
+  note: Note;
+}
+
 const LOCAL_PROFILE: Profile = {
   id: "local",
   email: "",
@@ -124,8 +130,10 @@ interface NotesContextValue {
   createNote: (input?: CreateNoteInput) => Note;
   deleteNote: (noteId: string) => void;
   restoreNote: (noteId: string) => Note;
-  /** LIFO undo of the most recent delete; throws NotePurgedError when it is gone. */
-  undoDelete: () => Note;
+  /** LIFO undo of the most recent delete; null when the stack is empty, throws NotePurgedError when the note is gone. */
+  undoDelete: () => Note | null;
+  /** Drop the undo entry for this note (snackbar dismissed or expired); others stay. */
+  dismissUndo: (noteId: string) => void;
   purgeNote: (noteId: string) => void;
   lastDeletedNote: Note | null;
   searchNotes: (query: string) => Note[];
@@ -170,8 +178,8 @@ const AI_RULES: Array<{ slug: string; keywords: string[] }> = [
 
 export function NotesProvider({ children }: { children: ReactNode }) {
   const [notes, setNotes] = useState<Note[]>([]);
-  /** LIFO stack of deleted note ids backing the undo snackbar. */
-  const [deletedStack, setDeletedStack] = useState<string[]>([]);
+  /** LIFO stack backing the undo snackbar; snapshots survive a purge. */
+  const [deletedStack, setDeletedStack] = useState<UndoEntry[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [viewMode, setViewModeState] = useState<ViewMode>("grid");
   const [activeFilter, setActiveFilter] = useState<FilterKey>("all");
@@ -618,17 +626,25 @@ export function NotesProvider({ children }: { children: ReactNode }) {
    * Soft delete: `updated_at` is left untouched so undo restores the same id,
    * tags and list position. Children of a collection are deleted with it.
    */
-  const deleteNote = useCallback((noteId: string) => {
-    const deletedAt = nowIso();
-    setNotes((prev) =>
-      prev.map((note) =>
-        note.id === noteId || note.parent_collection_id === noteId
-          ? { ...note, deleted_at: deletedAt }
-          : note,
-      ),
-    );
-    setDeletedStack((prev) => [...prev, noteId]);
-  }, []);
+  const deleteNote = useCallback(
+    (noteId: string) => {
+      const target = notes.find((note) => note.id === noteId);
+      // Already deleted (or gone): keep the undo stack free of duplicates.
+      if (!target || target.deleted_at) return;
+      const deletedAt = nowIso();
+      setNotes((prev) =>
+        prev.map((note) =>
+          note.id === noteId || note.parent_collection_id === noteId
+            ? { ...note, deleted_at: deletedAt }
+            : note,
+        ),
+      );
+      setDeletedStack((prev) =>
+        [...prev, { id: noteId, note: { ...target, deleted_at: deletedAt } }].slice(-10),
+      );
+    },
+    [notes],
+  );
 
   const restoreNote = useCallback(
     (noteId: string): Note => {
@@ -643,27 +659,37 @@ export function NotesProvider({ children }: { children: ReactNode }) {
             : note,
         ),
       );
+      setDeletedStack((prev) => prev.filter((entry) => entry.id !== noteId));
       return { ...target, deleted_at: null };
     },
     [notes],
   );
 
-  const undoDelete = useCallback((): Note => {
-    const noteId = deletedStack[deletedStack.length - 1];
-    if (!noteId) throw new NotePurgedError("undo-stack-empty");
-    setDeletedStack((prev) => prev.slice(0, -1));
-    return restoreNote(noteId);
+  /** No-op on an empty stack - it must not pretend something was purged. */
+  const undoDelete = useCallback((): Note | null => {
+    const entry = deletedStack[deletedStack.length - 1];
+    if (!entry) return null;
+    return restoreNote(entry.id);
   }, [deletedStack, restoreNote]);
 
+  /** Snackbar dismissed: drop only that note's entry, never someone else's. */
+  const dismissUndo = useCallback(
+    (noteId: string) => setDeletedStack((prev) => prev.filter((entry) => entry.id !== noteId)),
+    [],
+  );
+
+  /**
+   * Purge removes the row but keeps the stack entry, so Undo on it surfaces
+   * NOTE_PURGED ("Note no longer recoverable") instead of silently vanishing.
+   */
   const purgeNote = useCallback((noteId: string) => {
     setNotes((prev) => prev.filter((note) => note.id !== noteId && note.parent_collection_id !== noteId));
-    setDeletedStack((prev) => prev.filter((id) => id !== noteId));
   }, []);
 
-  const lastDeletedNote = useMemo(() => {
-    const noteId = deletedStack[deletedStack.length - 1];
-    return noteId ? notes.find((note) => note.id === noteId) ?? null : null;
-  }, [deletedStack, notes]);
+  const lastDeletedNote = useMemo(
+    () => deletedStack[deletedStack.length - 1]?.note ?? null,
+    [deletedStack],
+  );
 
   const createCategory = useCallback(
     (name: string, emoji = "📝"): Category => {
@@ -744,6 +770,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       deleteNote,
       restoreNote,
       undoDelete,
+      dismissUndo,
       purgeNote,
       lastDeletedNote,
       searchNotes,
@@ -786,6 +813,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       deleteNote,
       restoreNote,
       undoDelete,
+      dismissUndo,
       purgeNote,
       lastDeletedNote,
       searchNotes,

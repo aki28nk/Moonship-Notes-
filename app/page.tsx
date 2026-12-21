@@ -2,12 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Search, X } from "lucide-react";
 import { ActionDock } from "@/components/dashboard/action-dock";
 import { DashboardHeader } from "@/components/dashboard/dashboard-header";
 import { FilterBar } from "@/components/dashboard/filter-bar";
 import { ManageCategories } from "@/components/dashboard/manage-categories";
 import { MenuSheet } from "@/components/dashboard/menu-sheet";
 import { NoteGrid, NoteGridSkeleton } from "@/components/dashboard/note-grid";
+import { UndoSnackbar } from "@/components/dashboard/undo-snackbar";
 import { VoiceModal } from "@/components/dashboard/voice-modal";
 import { useNotes } from "@/lib/store";
 
@@ -23,6 +25,7 @@ export default function DashboardPage() {
     setActiveFilter,
     setViewMode,
     notesForFilter,
+    searchNotes,
     filterCounts,
     createNote,
     sortWithAI,
@@ -32,17 +35,44 @@ export default function DashboardPage() {
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
 
   const flash = (message: string) => {
     setToast(message);
     window.setTimeout(() => setToast(null), 2200);
   };
 
-  const visible = notesForFilter(activeFilter);
+  const searching = query.trim().length > 0;
+  const visible = searching ? searchNotes(query) : notesForFilter(activeFilter);
 
   return (
     <main className="dot-grid relative mx-auto min-h-dvh w-full max-w-3xl">
       <DashboardHeader onOpenMenu={() => setMenuOpen(true)} />
+
+      <div className="px-5 pt-1">
+        <div className="flex items-center gap-2 rounded-full border border-hairline bg-surface px-4 py-2.5 text-muted focus-within:border-[#3a3a3f]">
+          <Search size={15} aria-hidden />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search notes"
+            aria-label="Search notes"
+            className="min-w-0 flex-1 bg-transparent text-[14px] text-white outline-none placeholder:text-muted"
+          />
+          {searching ? (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="Clear search"
+              className="grid size-6 place-items-center rounded-full text-muted transition hover:bg-white/10 hover:text-white"
+            >
+              <X size={13} />
+            </button>
+          ) : null}
+        </div>
+      </div>
+
       <FilterBar
         categories={categories}
         activeFilter={activeFilter}
@@ -50,7 +80,16 @@ export default function DashboardPage() {
         onSelect={setActiveFilter}
       />
 
-      {hydrated ? <NoteGrid notes={visible} viewMode={viewMode} /> : <NoteGridSkeleton />}
+      {hydrated ? (
+        <NoteGrid
+          notes={visible}
+          viewMode={viewMode}
+          emptyTitle={searching ? "No notes match" : undefined}
+          emptyHint={searching ? "Try a different word or clear the search." : undefined}
+        />
+      ) : (
+        <NoteGridSkeleton />
+      )}
 
       <ActionDock
         onCreateNote={() => {
@@ -89,6 +128,8 @@ export default function DashboardPage() {
         onClose={() => setVoiceOpen(false)}
         onCreated={(id) => router.push(`/notes?id=${id}`)}
       />
+
+      <UndoSnackbar />
 
       {toast ? (
         <div

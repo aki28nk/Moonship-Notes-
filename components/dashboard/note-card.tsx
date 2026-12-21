@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useNotes } from "@/lib/store";
 import type { ChecklistBlock, Note } from "@/lib/types";
@@ -9,7 +9,7 @@ import { FavoriteButton } from "./favorite-button";
 
 export function NoteCard({ note }: { note: Note }) {
   const router = useRouter();
-  const { toggleChecklistItem } = useNotes();
+  const { toggleChecklistItem, deleteNote } = useNotes();
   const checklist = note.content.find(
     (block): block is ChecklistBlock => block.kind === "checklist",
   );
@@ -41,13 +41,26 @@ export function NoteCard({ note }: { note: Note }) {
       }}
       style={{ backgroundColor: note.color_theme }}
       className={cn(
-        "relative flex min-h-[172px] cursor-pointer flex-col overflow-hidden rounded-card p-4 text-ink shadow-card",
+        "group relative flex min-h-[172px] cursor-pointer flex-col overflow-hidden rounded-card p-4 text-ink shadow-card",
         "transition-transform duration-200 active:scale-[0.985] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
       )}
     >
       <div className="flex items-start justify-between gap-2">
         <h3 className="line-clamp-2 pr-1 text-[18px] font-semibold leading-[1.2]">{note.title}</h3>
-        <FavoriteButton noteId={note.id} favorite={note.is_favorite} />
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            aria-label={`Delete note ${note.title}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              deleteNote(note.id);
+            }}
+            className="grid size-7 place-items-center rounded-full bg-black/5 text-ink/40 opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-black/10 hover:text-ink"
+          >
+            <Trash2 size={13} />
+          </button>
+          <FavoriteButton noteId={note.id} favorite={note.is_favorite} />
+        </div>
       </div>
 
       {checklist ? (

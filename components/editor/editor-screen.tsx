@@ -4,7 +4,7 @@ import { ChevronLeft, Share as ShareIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePresence } from "@/hooks/use-presence";
-import { useNotes } from "@/lib/store";
+import { NoteDeletedError, useNotes } from "@/lib/store";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { createNotesRepository, type NotesClient } from "@/lib/supabase/notes-repository";
 import type { Block, Note, ParagraphBlock, Stroke } from "@/lib/types";
@@ -30,6 +30,7 @@ export function EditorScreen({ note }: { note: Note }) {
   const router = useRouter();
   const {
     updateNote,
+    restoreNote,
     addBlock,
     updateBlock,
     collaborators,
@@ -40,6 +41,7 @@ export function EditorScreen({ note }: { note: Note }) {
   const [activeBlockId, setActiveBlockId] = useState<string | null>(note.content[0]?.id ?? null);
   const [selection, setSelection] = useState<SelectionPayload | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
+  const [deletedDialog, setDeletedDialog] = useState(false);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -130,7 +132,7 @@ export function EditorScreen({ note }: { note: Note }) {
           .slice(0, 2)
           .join(" ")
           .slice(0, 220) || "Nothing written yet - add a few lines and summarize again.";
-      updateNote(note.id, { ai_summary: summary });
+      safeUpdate({ ai_summary: summary });
       insertAfterActive({
         id: uid("block"),
         kind: "quote",
@@ -273,6 +275,22 @@ export function EditorScreen({ note }: { note: Note }) {
   const lastBlock = note.content[note.content.length - 1];
   const showContinue = !lastBlock || lastBlock.kind !== "paragraph" || Boolean(lastBlock.text);
 
+  /**
+   * 410 path: the note can be deleted from another surface while this editor
+   * is open. Never save over a deleted note silently - show the dialog.
+   */
+  const safeUpdate = (patch: Parameters<typeof updateNote>[1]) => {
+    try {
+      updateNote(note.id, patch);
+    } catch (error) {
+      if (error instanceof NoteDeletedError) {
+        setDeletedDialog(true);
+        return;
+      }
+      throw error;
+    }
+  };
+
   return (
     <main
       data-selecting={selection ? "true" : "false"}
@@ -312,7 +330,7 @@ export function EditorScreen({ note }: { note: Note }) {
             ref={titleRef}
             value={note.title}
             rows={1}
-            onChange={(event) => updateNote(note.id, { title: event.target.value })}
+            onChange={(event) => safeUpdate({ title: event.target.value })}
             onFocus={() => setSelection(null)}
             placeholder="Untitled Note"
             aria-label="Note title"
@@ -402,6 +420,51 @@ export function EditorScreen({ note }: { note: Note }) {
       )}
 
       <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} note={note} />
+
+      {deletedDialog ? (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 px-6 backdrop-blur-sm">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="deleted-note-title"
+            className="w-full max-w-sm rounded-sheet border border-ink/10 bg-card-cream p-5 text-ink shadow-sheet"
+          >
+            <h2 id="deleted-note-title" className="text-lg font-semibold">
+              This note was deleted
+            </h2>
+            <p className="mt-1 text-sm text-ink-soft">
+              Your changes weren&apos;t saved. Undo the delete to keep editing, or discard them.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeletedDialog(false);
+                  router.push("/");
+                }}
+                className="rounded-full px-4 py-2 text-sm font-medium text-ink-soft transition hover:bg-black/5"
+              >
+                Discard my changes
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    restoreNote(note.id);
+                    setDeletedDialog(false);
+                  } catch {
+                    // Purged in the meantime: nothing to restore.
+                    router.push("/");
+                  }
+                }}
+                className="rounded-full bg-ink px-4 py-2 text-sm font-semibold text-card-cream transition active:scale-95"
+              >
+                Undo
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }

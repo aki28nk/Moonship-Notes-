@@ -1,7 +1,9 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
+import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useNotes } from "@/lib/store";
 import type { Note, ViewMode } from "@/lib/types";
 import { cn, relativeTime } from "@/lib/utils";
 import { CollectionCard } from "./collection-card";
@@ -10,6 +12,7 @@ import { NoteCard } from "./note-card";
 
 function NoteRow({ note }: { note: Note }) {
   const router = useRouter();
+  const { deleteNote } = useNotes();
   return (
     <div
       role="button"
@@ -34,6 +37,17 @@ function NoteRow({ note }: { note: Note }) {
           {note.note_type === "collection" ? "Collection" : note.note_type} · {relativeTime(note.updated_at)}
         </p>
       </div>
+      <button
+        type="button"
+        aria-label={`Delete note ${note.title}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          deleteNote(note.id);
+        }}
+        className="grid size-8 shrink-0 place-items-center rounded-full text-muted transition hover:bg-white/10 hover:text-white"
+      >
+        <Trash2 size={14} />
+      </button>
       <FavoriteButton
         noteId={note.id}
         favorite={note.is_favorite}
@@ -58,9 +72,16 @@ export function NoteGridSkeleton() {
 interface NoteGridProps {
   notes: Note[];
   viewMode: ViewMode;
+  emptyTitle?: string;
+  emptyHint?: string;
 }
 
-export function NoteGrid({ notes, viewMode }: NoteGridProps) {
+export function NoteGrid({
+  notes,
+  viewMode,
+  emptyTitle = "Nothing here yet",
+  emptyHint = "Tap + to write a note, or pick another filter.",
+}: NoteGridProps) {
   return (
     <motion.div
       layout
@@ -99,8 +120,8 @@ export function NoteGrid({ notes, viewMode }: NoteGridProps) {
 
       {notes.length === 0 ? (
         <div className="col-span-2 flex flex-col items-center gap-2 rounded-card border border-dashed border-hairline px-6 py-12 text-center md:col-span-3 lg:col-span-4">
-          <p className="text-[15px] font-medium text-white">Nothing here yet</p>
-          <p className="text-sm text-muted">Tap + to write a note, or pick another filter.</p>
+          <p className="text-[15px] font-medium text-white">{emptyTitle}</p>
+          <p className="text-sm text-muted">{emptyHint}</p>
         </div>
       ) : null}
     </motion.div>
