@@ -3,3 +3,10 @@ node_modules/
 .env*.local
 .DS_Store
 *.tsbuildinfo
+
+# generated web export + Capacitor/Android build output
+out/
+android/app/src/main/assets/public/
+android/app/build/
+android/.gradle/
+android/build/
