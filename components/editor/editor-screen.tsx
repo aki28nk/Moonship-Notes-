@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePresence } from "@/hooks/use-presence";
 import { useNotes } from "@/lib/store";
+import { getSupabaseClient } from "@/lib/supabase/client";
+import { createNotesRepository, type NotesClient } from "@/lib/supabase/notes-repository";
 import type { Block, Note, ParagraphBlock, Stroke } from "@/lib/types";
 import { uid } from "@/lib/utils";
 import { AvatarStack } from "./avatar-stack";
@@ -32,6 +34,8 @@ export function EditorScreen({ note }: { note: Note }) {
     updateBlock,
     collaborators,
     profile,
+    applyRemoteNote,
+    removeRemoteNote,
   } = useNotes();
   const [activeBlockId, setActiveBlockId] = useState<string | null>(note.content[0]?.id ?? null);
   const [selection, setSelection] = useState<SelectionPayload | null>(null);
@@ -77,6 +81,21 @@ export function EditorScreen({ note }: { note: Note }) {
     window.addEventListener("scroll", clear, { passive: true });
     return () => window.removeEventListener("scroll", clear);
   }, []);
+
+  // Realtime content: when this note changes on another device, merge it in.
+  useEffect(() => {
+    const client = getSupabaseClient() as NotesClient | null;
+    if (!client) return;
+    const repository = createNotesRepository(client);
+    return repository.subscribeToNote(note.id, (remote, event) => {
+      if (event === "DELETE" || !remote) {
+        removeRemoteNote(note.id);
+        router.push("/");
+        return;
+      }
+      applyRemoteNote(remote);
+    });
+  }, [note.id, applyRemoteNote, removeRemoteNote, router]);
 
   const insertAfterActive = (block: Block) => {
     addBlock(note.id, block, activeId ?? undefined);

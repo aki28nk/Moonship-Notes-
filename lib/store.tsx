@@ -13,7 +13,7 @@ import {
 import { mockCategories, mockCollaborators, mockNotes, mockProfile } from "./seed";
 import { isSupabaseConfigured } from "./supabase/client";
 import { connectRemote } from "./supabase/remote";
-import type { NotesRepository } from "./supabase/notes-repository";
+import { NoteConflictError, type NotesRepository } from "./supabase/notes-repository";
 import type {
   Block,
   Category,
@@ -71,6 +71,9 @@ interface NotesContextValue {
   deleteNote: (noteId: string) => void;
   createCategory: (name: string, emoji?: string) => Category;
   deleteCategory: (categoryId: string) => void;
+  /** Apply a note that arrived from realtime without echoing it back. */
+  applyRemoteNote: (note: Note) => void;
+  removeRemoteNote: (noteId: string) => void;
   sortWithAI: () => number;
 }
 
@@ -116,6 +119,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const remoteRef = useRef<{ repository: NotesRepository } | null>(null);
   const lastSyncedNotes = useRef<Map<string, Note>>(new Map());
   const lastSyncedCategories = useRef<Map<string, Category>>(new Map());
+  const pendingSince = useRef<number | null>(null);
 
   useEffect(() => {
     const stored = safeParse<PersistedState | null>(localStorage.getItem(STORAGE_KEY), null);
@@ -160,37 +164,40 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   }, [notes, categories, viewMode, hydrated]);
 
-  // Push local mutations to Supabase (debounced, categories before notes so
-  // foreign keys resolve). Local demo mode skips this entirely.
+  // Push local mutations to Supabase (debounced with a max wait so a long
+  // editing session still reaches the server). Categories go first so foreign
+  // keys resolve, and updates are compare-and-set on updated_at.
   useEffect(() => {
     const remote = remoteRef.current;
     if (syncMode !== "cloud" || !remote) return;
     const repository = remote.repository;
 
+    if (pendingSince.current === null) pendingSince.current = Date.now();
+    const waited = Date.now() - pendingSince.current;
     const timer = window.setTimeout(() => {
+      pendingSince.current = null;
       void (async () => {
         try {
           const previousCategories = lastSyncedCategories.current;
           const currentCategories = new Map(categories.map((category) => [category.id, category]));
           for (const category of categories) {
-            if (!previousCategories.has(category.id)) {
-              await repository.createCategory(category.name, category.emoji, category.id);
-            }
+            if (previousCategories.has(category.id)) continue;
+            const saved = await repository.createCategory(category.name, category.emoji, category.id);
+            previousCategories.set(saved.id, saved);
           }
-          for (const id of previousCategories.keys()) {
-            if (!currentCategories.has(id)) await repository.deleteCategory(id);
+          for (const id of [...previousCategories.keys()]) {
+            if (currentCategories.has(id)) continue;
+            await repository.deleteCategory(id);
+            previousCategories.delete(id);
           }
-          lastSyncedCategories.current = currentCategories;
 
-          const previousNotes = lastSyncedNotes.current;
-          const currentNotes = new Map(notes.map((note) => [note.id, note]));
           const ordered = [...notes].sort(
             (a, b) => Number(Boolean(a.parent_collection_id)) - Number(Boolean(b.parent_collection_id)),
           );
           for (const note of ordered) {
-            const previous = previousNotes.get(note.id);
+            const previous = lastSyncedNotes.current.get(note.id);
             if (!previous) {
-              await repository.createNote({
+              const created = await repository.createNote({
                 id: note.id,
                 title: note.title,
                 noteType: note.note_type,
@@ -199,7 +206,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
                 parentCollectionId: note.parent_collection_id,
                 emojiBadge: note.emoji_badge,
               });
-              await repository.updateNote(note.id, {
+              lastSyncedNotes.current.set(created.id, created);
+              const saved = await repository.updateNote(note.id, {
                 content: note.content,
                 cover_image_url: note.cover_image_url,
                 is_favorite: note.is_favorite,
@@ -207,31 +215,55 @@ export function NotesProvider({ children }: { children: ReactNode }) {
                 ai_summary: note.ai_summary,
                 ai_confidence: note.ai_confidence,
               });
+              lastSyncedNotes.current.set(saved.id, saved);
             } else if (JSON.stringify(previous) !== JSON.stringify(note)) {
-              await repository.updateNote(note.id, {
-                title: note.title,
-                content: note.content,
-                category_id: note.category_id,
-                parent_collection_id: note.parent_collection_id,
-                cover_image_url: note.cover_image_url,
-                color_theme: note.color_theme,
-                emoji_badge: note.emoji_badge,
-                is_favorite: note.is_favorite,
-                is_pinned: note.is_pinned,
-                ai_summary: note.ai_summary,
-                ai_confidence: note.ai_confidence,
-              });
+              try {
+                const saved = await repository.updateNote(
+                  note.id,
+                  {
+                    title: note.title,
+                    content: note.content,
+                    category_id: note.category_id,
+                    parent_collection_id: note.parent_collection_id,
+                    cover_image_url: note.cover_image_url,
+                    color_theme: note.color_theme,
+                    emoji_badge: note.emoji_badge,
+                    is_favorite: note.is_favorite,
+                    is_pinned: note.is_pinned,
+                    ai_summary: note.ai_summary,
+                    ai_confidence: note.ai_confidence,
+                  },
+                  { expectedUpdatedAt: previous.updated_at },
+                );
+                lastSyncedNotes.current.set(saved.id, saved);
+                setNotes((prev) =>
+                  prev.map((local) =>
+                    local.id === saved.id && JSON.stringify(local) === JSON.stringify(note) ? saved : local,
+                  ),
+                );
+              } catch (error) {
+                if (!(error instanceof NoteConflictError)) throw error;
+                // Changed elsewhere while we were editing: adopt the server
+                // copy instead of silently clobbering the other writer.
+                const remoteNote = await repository.getNote(note.id);
+                if (!remoteNote) continue;
+                lastSyncedNotes.current.set(remoteNote.id, remoteNote);
+                setNotes((prev) => prev.map((local) => (local.id === remoteNote.id ? remoteNote : local)));
+              }
             }
           }
-          for (const id of previousNotes.keys()) {
-            if (!currentNotes.has(id)) await repository.deleteNote(id);
+
+          const currentIds = new Set(notes.map((note) => note.id));
+          for (const id of [...lastSyncedNotes.current.keys()]) {
+            if (currentIds.has(id)) continue;
+            await repository.deleteNote(id);
+            lastSyncedNotes.current.delete(id);
           }
-          lastSyncedNotes.current = currentNotes;
         } catch (error) {
           console.warn("[cloud] sync failed - will retry on the next change", error);
         }
       })();
-    }, 450);
+    }, waited > 1500 ? 0 : 450);
 
     return () => window.clearTimeout(timer);
   }, [notes, categories, syncMode]);
@@ -246,6 +278,29 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
   const patchNote = useCallback((noteId: string, updater: (note: Note) => Note) => {
     setNotes((prev) => prev.map((note) => (note.id === noteId ? updater(note) : note)));
+  }, []);
+
+  /**
+   * Merge a realtime note into local state. If the local copy has unsaved
+   * edits we keep them (the next push resolves the conflict with the server),
+   * otherwise we take the server copy. The synced baseline always moves to the
+   * server row so expectedUpdatedAt is the real timestamp.
+   */
+  const applyRemoteNote = useCallback((note: Note) => {
+    setNotes((prev) =>
+      prev.map((local) => {
+        if (local.id !== note.id) return local;
+        const synced = lastSyncedNotes.current.get(note.id);
+        const clean = !synced || JSON.stringify(local) === JSON.stringify(synced);
+        return clean ? note : local;
+      }),
+    );
+    lastSyncedNotes.current.set(note.id, note);
+  }, []);
+
+  const removeRemoteNote = useCallback((noteId: string) => {
+    lastSyncedNotes.current.delete(noteId);
+    setNotes((prev) => prev.filter((note) => note.id !== noteId && note.parent_collection_id !== noteId));
   }, []);
 
   const getNote = useCallback((id: string) => notes.find((note) => note.id === id), [notes]);
@@ -462,6 +517,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       deleteNote,
       createCategory,
       deleteCategory,
+      applyRemoteNote,
+      removeRemoteNote,
       sortWithAI,
     }),
     [
@@ -488,6 +545,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       deleteNote,
       createCategory,
       deleteCategory,
+      applyRemoteNote,
+      removeRemoteNote,
       sortWithAI,
     ],
   );
