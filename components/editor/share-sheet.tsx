@@ -1,11 +1,12 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Copy, Link2, UserPlus, X } from "lucide-react";
+import { Check, Copy, Link2, Loader2, UserPlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNotes } from "@/lib/store";
+import type { ShareLink } from "@/lib/supabase/notes-repository";
 import type { CollaboratorRole, Note } from "@/lib/types";
-import { cn, initials, uid } from "@/lib/utils";
+import { cn, initials } from "@/lib/utils";
 
 interface ShareSheetProps {
   open: boolean;
@@ -16,25 +17,61 @@ interface ShareSheetProps {
 const AVATAR_COLORS = ["#E67550", "#9EC5E5", "#B8E068", "#F8D856", "#C9A7E8"];
 
 export function ShareSheet({ open, onClose, note }: ShareSheetProps) {
-  const { collaborators, profile } = useNotes();
+  const { collaborators, profile, inviteCollaborator, createShareLink, refreshCollaborators } =
+    useNotes();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<CollaboratorRole>("editor");
   const [linkRole, setLinkRole] = useState<CollaboratorRole>("viewer");
-  const [token, setToken] = useState<string | null>(null);
+  const [link, setLink] = useState<ShareLink | null>(null);
+  const [busy, setBusy] = useState<"invite" | "link" | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [invited, setInvited] = useState<Array<{ email: string; role: CollaboratorRole }>>([]);
 
   const people = collaborators.filter((person) => person.note_id === note.id);
 
   useEffect(() => {
-    if (open && !token) setToken(uid("share").replace("share-", ""));
-    if (open) setCopied(false);
-  }, [open, token]);
+    if (!open) return;
+    setCopied(false);
+    void refreshCollaborators(note.id).catch(() => {
+      /* local demo mode has no backend - the list stays empty */
+    });
+  }, [open, note.id, refreshCollaborators]);
 
-  const shareLink =
-    token && typeof window !== "undefined"
-      ? `${window.location.origin}/notes?id=${note.id}&share=${token}`
-      : "";
+  const shareLink = link
+    ? `${typeof window !== "undefined" ? window.location.origin : ""}/share?token=${link.token}`
+    : "";
+
+  const invite = async () => {
+    const trimmed = email.trim().toLowerCase();
+    if (!trimmed.includes("@")) return;
+    setBusy("invite");
+    setError(null);
+    try {
+      await inviteCollaborator(note.id, trimmed, role);
+      setEmail("");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not invite that person");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const makeLink = async (nextRole: CollaboratorRole = linkRole) => {
+    setBusy("link");
+    setError(null);
+    try {
+      const created = await createShareLink(note.id, nextRole);
+      if (!created) {
+        setError("Connect Supabase and sign in to create share links.");
+        return;
+      }
+      setLink(created);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not create the link");
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const copyLink = async () => {
     if (!shareLink) return;
@@ -45,15 +82,6 @@ export function ShareSheet({ open, onClose, note }: ShareSheetProps) {
     } catch {
       setCopied(false);
     }
-  };
-
-  const invite = () => {
-    const trimmed = email.trim().toLowerCase();
-    if (!trimmed || !trimmed.includes("@")) return;
-    setInvited((prev) =>
-      prev.some((person) => person.email === trimmed) ? prev : [...prev, { email: trimmed, role }],
-    );
-    setEmail("");
   };
 
   return (
@@ -97,7 +125,7 @@ export function ShareSheet({ open, onClose, note }: ShareSheetProps) {
               </button>
             </div>
 
-            <ul className="mb-3 flex flex-col gap-1">
+            <ul className="mb-3 flex max-h-48 flex-col gap-1 overflow-y-auto">
               <li className="flex items-center gap-3 rounded-2xl bg-white/45 px-3 py-2.5">
                 <span className="grid size-9 place-items-center rounded-full bg-ink text-[11px] font-bold text-card-cream">
                   {initials(profile.full_name)}
@@ -127,33 +155,19 @@ export function ShareSheet({ open, onClose, note }: ShareSheetProps) {
                   </span>
                 </li>
               ))}
-              {invited.map((person) => (
-                <li key={person.email} className="flex items-center gap-3 rounded-2xl bg-white/25 px-3 py-2.5">
-                  <span className="grid size-9 place-items-center rounded-full bg-ink/10 text-[11px] font-bold text-ink/60">
-                    {initials(person.email)}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[14px] font-medium">{person.email}</p>
-                    <p className="text-[11px] text-ink-soft">Invite pending · {person.role}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setInvited((prev) => prev.filter((entry) => entry.email !== person.email))}
-                    aria-label={`Cancel invite to ${person.email}`}
-                    className="text-[11px] font-semibold text-ink/50 underline-offset-2 hover:underline"
-                  >
-                    Cancel
-                  </button>
+              {people.length === 0 ? (
+                <li className="rounded-2xl border border-dashed border-ink/15 px-3 py-3 text-center text-[12px] text-ink-soft">
+                  No one else has this note yet.
                 </li>
-              ))}
+              ) : null}
             </ul>
 
-            <div className="mb-3 flex items-center gap-2">
+            <div className="mb-2 flex items-center gap-2">
               <input
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") invite();
+                  if (event.key === "Enter") void invite();
                 }}
                 type="email"
                 inputMode="email"
@@ -172,45 +186,62 @@ export function ShareSheet({ open, onClose, note }: ShareSheetProps) {
               </select>
               <button
                 type="button"
-                onClick={invite}
-                disabled={!email.includes("@")}
+                onClick={() => void invite()}
+                disabled={!email.includes("@") || busy === "invite"}
                 aria-label="Send invite"
                 className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-card-cream transition active:scale-90 disabled:opacity-35"
               >
-                <UserPlus size={17} />
+                {busy === "invite" ? <Loader2 size={16} className="animate-spin" /> : <UserPlus size={17} />}
               </button>
             </div>
 
             <div className="rounded-2xl border border-ink/10 bg-white/35 p-3">
               <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-soft">
-                <Link2 size={12} /> Share link · {linkRole} access
+                <Link2 size={12} /> Share link · {link?.role ?? linkRole} access
               </p>
               <div className="flex items-center gap-2">
                 <code className="min-w-0 flex-1 truncate rounded-full bg-white/60 px-3 py-2 text-[11px] text-ink/70">
-                  {shareLink || "Generating link…"}
+                  {shareLink || "No link yet"}
                 </code>
-                <button
-                  type="button"
-                  onClick={copyLink}
-                  className={cn(
-                    "flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-bold transition active:scale-95",
-                    copied ? "bg-[#B8E068] text-ink" : "bg-ink text-card-cream",
-                  )}
-                >
-                  {copied ? <Check size={12} /> : <Copy size={12} />}
-                  {copied ? "Copied" : "Copy"}
-                </button>
+                {link ? (
+                  <button
+                    type="button"
+                    onClick={() => void copyLink()}
+                    className={cn(
+                      "flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-bold transition active:scale-95",
+                      copied ? "bg-[#B8E068] text-ink" : "bg-ink text-card-cream",
+                    )}
+                  >
+                    {copied ? <Check size={12} /> : <Copy size={12} />}
+                    {copied ? "Copied" : "Copy"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void makeLink()}
+                    disabled={busy === "link"}
+                    className="flex shrink-0 items-center gap-1.5 rounded-full bg-ink px-3 py-2 text-[11px] font-bold text-card-cream transition active:scale-95 disabled:opacity-40"
+                  >
+                    {busy === "link" ? <Loader2 size={12} className="animate-spin" /> : <Link2 size={12} />}
+                    Create
+                  </button>
+                )}
               </div>
               <div className="mt-2 flex gap-1.5">
                 {(["viewer", "editor"] as CollaboratorRole[]).map((option) => (
                   <button
                     key={option}
                     type="button"
-                    onClick={() => setLinkRole(option)}
-                    aria-pressed={linkRole === option}
+                    onClick={() => {
+                      setLinkRole(option);
+                      if (link) void makeLink(option);
+                    }}
+                    aria-pressed={(link?.role ?? linkRole) === option}
                     className={cn(
                       "rounded-full px-3 py-1 text-[11px] font-semibold capitalize transition",
-                      linkRole === option ? "bg-ink text-card-cream" : "bg-white/50 text-ink/60 hover:bg-white/80",
+                      (link?.role ?? linkRole) === option
+                        ? "bg-ink text-card-cream"
+                        : "bg-white/50 text-ink/60 hover:bg-white/80",
                     )}
                   >
                     {option}
@@ -218,6 +249,8 @@ export function ShareSheet({ open, onClose, note }: ShareSheetProps) {
                 ))}
               </div>
             </div>
+
+            {error ? <p className="mt-2 text-[11px] leading-relaxed text-[#9B3B2E]">{error}</p> : null}
           </motion.div>
         </motion.div>
       ) : null}

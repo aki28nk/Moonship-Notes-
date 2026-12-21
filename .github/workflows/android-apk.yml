@@ -49,6 +49,9 @@ jobs:
         run: pnpm install --frozen-lockfile=false
 
       - name: Build web app (static export)
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
         run: pnpm build
 
       - name: Sync Capacitor Android project
