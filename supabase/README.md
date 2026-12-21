@@ -44,6 +44,28 @@ Also included:
 
 Editor access through a token is not enabled in v1; invite the user as a collaborator for write access.
 
+## Exact Supabase setup (cloud mode)
+
+1. Create a project at https://supabase.com/dashboard.
+2. **Project Settings -> API**: copy the Project URL and the `anon` public key into `.env.local`:
+
+   ```bash
+   NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
+   ```
+
+   `SUPABASE_SERVICE_ROLE_KEY` is only for admin scripts - never ship it to the client.
+3. **Authentication -> Providers -> Anonymous sign-ins**: enable it. The app bootstraps an anonymous session while there is no login screen (`lib/supabase/remote.ts`), and falls back to local mode if it can't.
+4. **Apply the migration**: either paste `migrations/0001_init.sql` into the SQL Editor (easiest), or `pnpm dlx supabase link --project-ref <ref>` then `pnpm dlx supabase db push`.
+5. Nothing else: the migration creates the `note-images` bucket and its policies, and adds `notes` / `note_collaborators` to the realtime publication.
+6. Verify: open the app with the keys set, create a note, then in the SQL Editor check `select count(*) from notes;`. For collaboration, use two browser profiles (anonymous sessions are separate users) or invite a second account's email.
+
+## Share links: what exists and what's missing
+
+Backend (done): `createShareLink(noteId, role, expiresAt)` inserts a token row (owner-only RLS); `resolveShareLink(token)` calls `resolve_share_link` + `get_shared_note` and returns the note plus role for anonymous visitors.
+
+Still to wire (UI): the share sheet generates a local string instead of calling `createShareLink`, and there is no `/share/[token]` route that calls `resolveShareLink`. A minimal version is a server route that reads the token, calls the two RPCs with the anon client and renders a read-only note. Token holders are read-only in v1 (an `editor` token has no write path yet).
+
 ## Client contract
 
 `lib/supabase/notes-repository.ts` is the typed API the UI store swaps onto:
