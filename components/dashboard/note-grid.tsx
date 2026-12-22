@@ -3,26 +3,44 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef } from "react";
+import { tapHaptic } from "@/lib/native/haptics";
 import { useNotes } from "@/lib/store";
 import type { Note, ViewMode } from "@/lib/types";
 import { cn, relativeTime } from "@/lib/utils";
 import { CollectionCard } from "./collection-card";
 import { FavoriteButton } from "./favorite-button";
 import { NoteCard } from "./note-card";
+import { playSnapDelete } from "./snap-delete";
 
 function NoteRow({ note }: { note: Note }) {
   const router = useRouter();
   const { deleteNote } = useNotes();
-  const [snapping, setSnapping] = useState(false);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const snappingRef = useRef(false);
+
   const snap = (event: React.MouseEvent) => {
     event.stopPropagation();
-    if (snapping) return;
-    setSnapping(true);
-    window.setTimeout(() => deleteNote(note.id), 980);
+    if (snappingRef.current) return;
+    snappingRef.current = true;
+    void tapHaptic();
+    const element = rowRef.current;
+    const rect = element?.getBoundingClientRect();
+    if (!element || !rect) {
+      deleteNote(note.id);
+      return;
+    }
+    playSnapDelete({
+      rect,
+      source: element,
+      fallbackColor: "#1c1c1f",
+      onDeleted: () => deleteNote(note.id),
+    });
   };
+
   return (
     <div
+      ref={rowRef}
       role="button"
       tabIndex={0}
       onClick={() => router.push(`/notes?id=${note.id}`)}
@@ -34,7 +52,6 @@ function NoteRow({ note }: { note: Note }) {
       }}
       className={cn(
         "relative flex cursor-pointer items-center gap-3 overflow-hidden rounded-2xl border border-hairline bg-surface p-3 text-white transition hover:border-[#3a3a3f]",
-        snapping && "note-snapping",
       )}
     >
       <span
@@ -51,9 +68,8 @@ function NoteRow({ note }: { note: Note }) {
       <button
         type="button"
         aria-label={`Delete note ${note.title}`}
-        disabled={snapping}
         onClick={snap}
-        className="grid size-8 shrink-0 place-items-center rounded-full text-muted transition hover:bg-white/10 hover:text-white"
+        className="grid size-8 shrink-0 place-items-center rounded-full text-muted transition hover:bg-white/10 hover:text-white active:scale-90"
       >
         <Trash2 size={14} />
       </button>
@@ -62,16 +78,6 @@ function NoteRow({ note }: { note: Note }) {
         favorite={note.is_favorite}
         className="border-white/15 bg-white/5 text-white"
       />
-      {snapping ? (
-        <>
-          <span className="dust-layer" aria-hidden />
-          <span className="absolute inset-0 z-10 grid place-items-center" aria-hidden>
-            <span className="trash-pop grid size-9 place-items-center rounded-full bg-ink text-card-cream shadow-card">
-              <Trash2 size={15} />
-            </span>
-          </span>
-        </>
-      ) : null}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronLeft, Heart, Loader2, Palette, Ruler, Share as ShareIcon, Sparkles, Tag } from "lucide-react";
+import { Check, ChevronLeft, Heart, Loader2, Palette, Ruler, Share as ShareIcon, Sparkles, Tag, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePresence } from "@/hooks/use-presence";
@@ -51,6 +51,7 @@ export function EditorScreen({ note }: { note: Note }) {
   const {
     updateNote,
     restoreNote,
+    deleteNote,
     addBlock,
     updateBlock,
     collaborators,
@@ -93,6 +94,17 @@ export function EditorScreen({ note }: { note: Note }) {
   };
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  /** True while this editor itself deleted the note: skip the 410 dialog and leave. */
+  const deletingRef = useRef(false);
+
+  /** Delete from inside the editor; the global Undo snackbar can bring it back. */
+  const removeNote = () => {
+    if (deletingRef.current) return;
+    deletingRef.current = true;
+    void commitHaptic();
+    deleteNote(note.id);
+    router.push(note.parent_collection_id ? `/notes?id=${note.parent_collection_id}` : "/");
+  };
 
   const blockIds = useMemo(() => note.content.map((block) => block.id), [note.content]);
   const presence = usePresence(note.id, blockIds, selection?.blockId ?? activeBlockId);
@@ -598,6 +610,15 @@ export function EditorScreen({ note }: { note: Note }) {
                 {aiNotice}
               </span>
             ) : null}
+            <button
+              type="button"
+              onClick={removeNote}
+              aria-label="Delete note"
+              className="flex items-center gap-1.5 rounded-full border border-[#B3261E]/25 bg-white/40 px-3 py-1.5 text-[11px] font-medium text-[#B3261E] transition active:scale-95"
+            >
+              <Trash2 size={13} />
+              Delete
+            </button>
           </div>
         </div>
 
@@ -675,7 +696,7 @@ export function EditorScreen({ note }: { note: Note }) {
 
       <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} note={note} />
 
-      {deletedDialog || note.deleted_at ? (
+      {(deletedDialog || note.deleted_at) && !deletingRef.current ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 px-6 backdrop-blur-sm">
           <div
             role="alertdialog"

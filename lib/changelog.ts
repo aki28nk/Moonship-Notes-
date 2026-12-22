@@ -7,6 +7,16 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.2.0",
+    date: "2026-12-22",
+    items: [
+      "Delete animation rebuilt: the note zooms out and blurs, dissolves into dust, a trash can rises from the bottom, swallows the dust, closes its lid and goes back down - with Undo showing meanwhile",
+      "New Delete button inside the note editor (Undo brings the note back)",
+      "Delete buttons on note cards are always visible; collections can be deleted from home too",
+      "Fixed: a newly created note could vanish in server mode before its first sync",
+    ],
+  },
+  {
     version: "1.1.10",
     date: "2026-12-22",
     items: [

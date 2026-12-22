@@ -10,7 +10,6 @@ import { FilterBar } from "@/components/dashboard/filter-bar";
 import { ManageCategories } from "@/components/dashboard/manage-categories";
 import { MenuSheet } from "@/components/dashboard/menu-sheet";
 import { NoteGrid, NoteGridSkeleton } from "@/components/dashboard/note-grid";
-import { UndoSnackbar } from "@/components/dashboard/undo-snackbar";
 import { VoiceModal } from "@/components/dashboard/voice-modal";
 import { applyStatusBar } from "@/lib/native/status-bar";
 import { useNotes } from "@/lib/store";
@@ -171,7 +170,6 @@ export default function DashboardPage() {
         onCreated={(id) => router.push(`/notes?id=${id}`)}
       />
 
-      <UndoSnackbar />
 
       {toast ? (
         <div

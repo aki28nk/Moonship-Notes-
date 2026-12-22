@@ -1,23 +1,18 @@
-# Moonship Notes v1.1.10
+# Moonship Notes v1.2.0
 
-The biggest update so far - the full round of user-reported fixes.
+Delete, rebuilt the way the user described - plus delete inside the editor.
 
 ## Highlights
 
-- **Create-note sheet** - pick the note type (text, checklist, image, voice, collection) and a category before creating.
-- **Editor upgrades** - bold and italic marks, explicit Done button, ruled lines that follow the body, pen/text/font options.
-- **New intro** - matrix-style falling code behind a serif "hello" hero, first run only, plus a setup page with name, @username and avatar.
-- **Theming from the note page** - 14 note background colours and UI accents that follow the note.
-- **Android native feel** - back button navigates inside the app, haptic feedback everywhere with an on/off switch, status bar follows the page theme.
-- **Real AI** - re-sort, summaries and voice polish via Gemini (`gemini-3.5-flash-lite`).
-- **Sharing** - "Mark important" persists, shared indicator, People contacts with username existence check, profile photo picker.
-- **In-app updates** - update check and a What's new page in the menu.
-- **Fixes** - native speech `matches` crash, important toggle, several editor glitches.
+- **Thanos-snap delete** - on the home screen the note zooms out a little and blurs, dissolves into dust-like particles, a trash can pops up from the bottom, sucks every particle in, the lid closes and the can goes back down. The Undo snackbar shows the whole time.
+- **Delete inside the editor** - a Delete button right in the note, with Undo on the way back home.
+- **Always-visible delete** - the trash button on note cards is no longer hover-only; collections can be deleted from the home screen as well.
+- **Fix** - a freshly created note could vanish in server mode before its first sync finished (404 race with the live-sync poll).
 
 ## Tech
 
-Next.js (App Router) · TypeScript · Tailwind CSS · Framer Motion · Capacitor Android shell · Supabase.
+Next.js (App Router) · TypeScript · Tailwind CSS · Framer Motion · Canvas dust simulation · Capacitor Android shell.
 
 ## Install
 
-Download the debug APK artifact from the GitHub Actions run and install it on Android.
+Download `app-debug.apk` from this release (Assets below) and install it on Android.

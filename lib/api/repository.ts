@@ -232,8 +232,14 @@ export function createApiRepository(): NotesRepository {
           schedule();
         } catch (error) {
           if (error instanceof ApiError && error.status === 404) {
-            onChange(null, "DELETE");
-            stopped = true;
+            // A note created on this device is pushed by the debounced sync;
+            // until the server has it, 404 means "not synced yet", not deleted.
+            if (lastSeen) {
+              onChange(null, "DELETE");
+              stopped = true;
+              return;
+            }
+            schedule();
             return;
           }
           schedule();

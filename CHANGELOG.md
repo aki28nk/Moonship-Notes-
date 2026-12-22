@@ -2,6 +2,12 @@
 
 All notable changes to Moonship Notes.
 
+## 1.2.0 - 2026-12-22
+- Delete animation rebuilt: the note zooms out and blurs, dissolves into dust, a trash can rises from the bottom, swallows the dust, closes its lid and goes back down - with Undo showing meanwhile
+- New Delete button inside the note editor (Undo brings the note back)
+- Delete buttons on note cards are always visible; collections can be deleted from home too
+- Fixed: a newly created note could vanish in server mode before its first sync
+
 ## 1.1.10 - 2026-12-22
 - Create-note sheet: pick a note type and a category before creating
 - Editor: bold and italic marks, explicit Done button
