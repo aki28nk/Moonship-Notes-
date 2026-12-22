@@ -110,6 +110,8 @@ interface NotesContextValue {
   inviteCollaborator: (noteId: string, email: string, role?: CollaboratorRole) => Promise<void>;
   createShareLink: (noteId: string, role?: CollaboratorRole) => Promise<ShareLink | null>;
   notes: Note[];
+  /** Soft-deleted notes (the trash), newest first - restorable with restoreNote. */
+  deletedNotes: Note[];
   categories: Category[];
   collaborators: Collaborator[];
   viewMode: ViewMode;
@@ -490,6 +492,14 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
   /** Soft-deleted notes stay in state for undo, but never reach the UI. */
   const liveNotes = useMemo(() => notes.filter((note) => !note.deleted_at), [notes]);
+  /** The trash drawer: deleted notes, newest first. */
+  const deletedNotes = useMemo(
+    () =>
+      notes
+        .filter((note) => note.deleted_at)
+        .sort((a, b) => (b.deleted_at ?? "").localeCompare(a.deleted_at ?? "")),
+    [notes],
+  );
 
   const getNote = useCallback((id: string) => liveNotes.find((note) => note.id === id), [liveNotes]);
   const getNoteIncludingDeleted = useCallback(
@@ -810,6 +820,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       inviteCollaborator,
       createShareLink,
       notes: liveNotes,
+      deletedNotes,
       categories,
       collaborators,
       viewMode,
@@ -855,6 +866,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       inviteCollaborator,
       createShareLink,
       liveNotes,
+      deletedNotes,
       categories,
       collaborators,
       viewMode,

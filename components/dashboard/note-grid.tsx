@@ -19,7 +19,7 @@ function NoteRow({ note }: { note: Note }) {
     event.stopPropagation();
     if (snapping) return;
     setSnapping(true);
-    window.setTimeout(() => deleteNote(note.id), 420);
+    window.setTimeout(() => deleteNote(note.id), 980);
   };
   return (
     <div

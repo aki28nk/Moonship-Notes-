@@ -17,7 +17,7 @@ export function NoteCard({ note }: { note: Note }) {
     event.stopPropagation();
     if (snapping) return;
     setSnapping(true);
-    window.setTimeout(() => deleteNote(note.id), 420);
+    window.setTimeout(() => deleteNote(note.id), 980);
   };
   const checklist = note.content.find(
     (block): block is ChecklistBlock => block.kind === "checklist",

@@ -160,7 +160,7 @@ export function BlockView({ note, block, presence, active, onFocusBlock, onSelec
         {removeButton}
         <figure className="overflow-hidden rounded-2xl border border-ink/10 bg-white/45">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={block.url} alt={block.alt ?? ""} className="max-h-64 w-full object-cover" draggable={false} />
+          <img src={block.url} alt={block.alt ?? ""} className="max-h-64 w-full bg-black/5 object-contain" draggable={false} />
           <figcaption className="border-t border-ink/10 px-3 py-2">
             <input
               value={block.caption ?? ""}

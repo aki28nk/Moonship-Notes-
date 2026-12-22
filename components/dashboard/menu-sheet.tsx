@@ -8,8 +8,10 @@ import {
   History,
   LayoutList,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   Tags,
+  Trash2,
   UserRound,
   Users,
   Vibrate,
@@ -22,8 +24,9 @@ import { changelog } from "@/lib/changelog";
 import { checkUpdateStatus, openStore } from "@/lib/native/app-update";
 import { hapticsEnabled, setHapticsEnabled, tapHaptic } from "@/lib/native/haptics";
 import { loadLocalAvatar, readImageAsDataUrl, saveLocalAvatar } from "@/lib/profile-avatar";
+import { useNotes } from "@/lib/store";
 import type { Profile, ViewMode } from "@/lib/types";
-import { initials } from "@/lib/utils";
+import { initials, relativeTime } from "@/lib/utils";
 
 interface MenuSheetProps {
   open: boolean;
@@ -86,6 +89,8 @@ export function MenuSheet({
   const [showProfile, setShowProfile] = useState(false);
   const [showPeople, setShowPeople] = useState(false);
   const [showUpdates, setShowUpdates] = useState(false);
+  const [showTrash, setShowTrash] = useState(false);
+  const { deletedNotes, restoreNote, purgeNote } = useNotes();
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [usernameQuery, setUsernameQuery] = useState("");
   const [checking, setChecking] = useState(false);
@@ -100,6 +105,7 @@ export function MenuSheet({
       setShowProfile(false);
       setShowPeople(false);
       setShowUpdates(false);
+      setShowTrash(false);
       return;
     }
     setHapticsOn(hapticsEnabled());
@@ -230,12 +236,13 @@ export function MenuSheet({
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" />
             <div className="mb-2 flex items-center justify-between px-2">
-              {showProfile || showPeople ? (
+              {showProfile || showPeople || showTrash ? (
                 <button
                   type="button"
                   onClick={() => {
                     setShowProfile(false);
                     setShowPeople(false);
+                    setShowTrash(false);
                   }}
                   className="flex items-center gap-2 text-sm text-muted hover:text-white"
                 >
@@ -272,6 +279,61 @@ export function MenuSheet({
                     </ul>
                   </section>
                 ))}
+              </div>
+            ) : showTrash ? (
+              <div className="px-2 pb-3">
+                <p className="text-xs leading-relaxed text-muted">
+                  Deleted notes stay here until you restore them or remove them for good.
+                </p>
+                <ul className="mt-3 flex flex-col gap-2">
+                  {deletedNotes.map((note) => (
+                    <li
+                      key={note.id}
+                      className="flex items-center gap-3 rounded-2xl border border-hairline bg-surface px-3 py-2.5"
+                    >
+                      <span
+                        className="size-3 shrink-0 rounded-full"
+                        style={{ backgroundColor: note.color_theme }}
+                        aria-hidden
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-white">
+                          {note.title || "Untitled"}
+                        </span>
+                        <span className="block truncate text-xs text-muted">
+                          {note.note_type === "collection" ? "Collection" : note.note_type}
+                          {note.deleted_at ? ` · deleted ${relativeTime(note.deleted_at)}` : ""}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Restore ${note.title}`}
+                        onClick={() => {
+                          void tapHaptic();
+                          restoreNote(note.id);
+                        }}
+                        className="grid size-8 shrink-0 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
+                      >
+                        <RotateCcw size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${note.title} forever`}
+                        onClick={() => {
+                          if (window.confirm(`Delete "${note.title || "Untitled"}" forever? This cannot be undone.`)) {
+                            purgeNote(note.id);
+                          }
+                        }}
+                        className="grid size-8 shrink-0 place-items-center rounded-full text-muted transition hover:bg-white/10 hover:text-white"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </li>
+                  ))}
+                  {deletedNotes.length === 0 ? (
+                    <li className="px-1 text-xs text-muted">Trash is empty.</li>
+                  ) : null}
+                </ul>
               </div>
             ) : showProfile ? (
               <div className="px-2 pb-3">
@@ -458,6 +520,12 @@ export function MenuSheet({
                   label="Manage Categories"
                   hint={`${categoryCount} categories`}
                   onClick={onManageCategories}
+                />
+                <MenuRow
+                  icon={Trash2}
+                  label="Recently deleted"
+                  hint={deletedNotes.length ? `${deletedNotes.length} in the trash` : "Trash is empty"}
+                  onClick={() => setShowTrash(true)}
                 />
                 <MenuRow
                   icon={Users}
