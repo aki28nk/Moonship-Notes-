@@ -197,6 +197,110 @@ header {
   animation: pin-bob 2.6s ease-in-out infinite;
 }
 
+/* In-app update popup: glowing ring + spiral */
+@keyframes update-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes update-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes update-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes update-spin-reverse {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+@keyframes update-aura-breathe {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+@keyframes update-spiral-dash {
+  to {
+    stroke-dashoffset: -360;
+  }
+}
+@keyframes update-icon-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.update-backdrop {
+  animation: update-fade-in 0.22s ease-out both;
+}
+.update-card {
+  animation: update-card-in 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.08) both;
+}
+.update-aura {
+  background: conic-gradient(
+    from 0deg,
+    rgba(103, 232, 249, 0.95),
+    rgba(139, 92, 246, 0.95),
+    rgba(244, 114, 182, 0.9),
+    rgba(251, 191, 36, 0.9),
+    rgba(103, 232, 249, 0.95)
+  );
+  filter: blur(22px);
+  animation:
+    update-spin 5.2s linear infinite,
+    update-aura-breathe 2.6s ease-in-out infinite;
+}
+.update-card[data-busy="true"] .update-aura {
+  animation-duration: 2.2s, 1.4s;
+}
+.update-ring-spin,
+.update-ring-spin-reverse,
+.update-spiral-orbit,
+.update-orbit-spin {
+  transform-box: view-box;
+  transform-origin: 80px 80px;
+}
+.update-ring-spin {
+  animation: update-spin 1.8s linear infinite;
+}
+.update-ring-spin-reverse {
+  animation: update-spin-reverse 2.9s linear infinite;
+}
+.update-orbit-spin {
+  animation: update-spin 3.4s linear infinite;
+}
+.update-spiral-orbit {
+  animation: update-spin 6.4s linear infinite;
+}
+.update-card[data-busy="true"] .update-spiral-orbit {
+  animation-duration: 3.2s;
+}
+.update-spiral-trail {
+  stroke-dasharray: 74 286;
+  animation: update-spiral-dash 2.1s linear infinite;
+}
+.update-progress-arc {
+  transition: stroke-dashoffset 0.25s linear;
+}
+.update-icon-spin {
+  animation: update-icon-spin 1.5s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

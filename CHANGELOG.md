@@ -2,6 +2,13 @@
 
 All notable changes to Moonship Notes.
 
+## 1.2.2 - 2026-12-22
+- Auto-update popup: checks GitHub Releases on launch and shows a glowing ring + spiral animation when a newer APK is available
+- Update now downloads the APK with live progress (percentage and MB), then opens Android's package installer for you to confirm
+- Walks through the "install unknown apps" permission when Android requires it, then resumes the install automatically
+- Cancel an update download, retry after a connection error, or reopen the installer from the popup
+- "Check for updates" in Settings now opens the same popup and confirms when you're already on the latest version
+
 ## 1.2.1 - 2026-12-22
 - Delete dust is now much finer and denser, and the whole snap animation plays slower
 - Fixed the dust curving up toward a corner: particles now flow straight down into the trash can

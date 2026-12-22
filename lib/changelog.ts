@@ -7,6 +7,17 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.2.2",
+    date: "2026-12-22",
+    items: [
+      "Auto-update popup: checks GitHub Releases on launch and shows a glowing ring + spiral animation when a newer APK is available",
+      "Update now downloads the APK with live progress (percentage and MB), then opens Android's package installer for you to confirm",
+      "Walks through the \"install unknown apps\" permission when Android requires it, then resumes the install automatically",
+      "Cancel an update download, retry after a connection error, or reopen the installer from the popup",
+      "\"Check for updates\" in Settings now opens the same popup and confirms when you're already on the latest version",
+    ],
+  },
+  {
     version: "1.2.1",
     date: "2026-12-22",
     items: [

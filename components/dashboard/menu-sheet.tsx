@@ -21,7 +21,7 @@ import {
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { addContact, loadContacts, removeContact, type Contact } from "@/lib/contacts";
 import { changelog } from "@/lib/changelog";
-import { checkUpdateStatus, openStore } from "@/lib/native/app-update";
+import { requestUpdateCheck } from "@/lib/native/app-update";
 import { hapticsEnabled, setHapticsEnabled, tapHaptic } from "@/lib/native/haptics";
 import { loadLocalAvatar, readImageAsDataUrl, saveLocalAvatar } from "@/lib/profile-avatar";
 import { useNotes } from "@/lib/store";
@@ -96,7 +96,6 @@ export function MenuSheet({
   const [checking, setChecking] = useState(false);
   const [lookup, setLookup] = useState<{ found: boolean; message: string } | null>(null);
   const [hapticsOn, setHapticsOn] = useState(true);
-  const [updateStatus, setUpdateStatus] = useState<string | null>(null);
   const [localAvatar, setLocalAvatar] = useState<string | null>(null);
   const avatarInput = useRef<HTMLInputElement>(null);
 
@@ -155,20 +154,10 @@ export function MenuSheet({
     if (next) void tapHaptic();
   };
 
-  const checkUpdates = async () => {
+  const checkUpdates = () => {
     void tapHaptic();
-    setUpdateStatus("Checking...");
-    const status = await checkUpdateStatus();
-    if (!status) {
-      setUpdateStatus("Can't check here - updates come from the store build.");
-      return;
-    }
-    if (status.available) {
-      setUpdateStatus(`Version ${status.availableVersion ?? "new"} is available. Opening the store...`);
-      void openStore();
-      return;
-    }
-    setUpdateStatus(`You're on the latest version (${status.currentVersion ?? "current"}).`);
+    onClose();
+    requestUpdateCheck();
   };
 
   /* Local contact profiles (#12): only usernames that exist server-side are added. */
@@ -416,18 +405,13 @@ export function MenuSheet({
                   </button>
                   <button
                     type="button"
-                    onClick={() => void checkUpdates()}
+                    onClick={checkUpdates}
                     className="flex w-full items-center gap-3 rounded-2xl border border-hairline bg-surface px-4 py-3 text-left transition active:scale-[0.99]"
                   >
                     <RefreshCw size={16} className="text-muted" />
                     <span className="flex-1 text-sm font-medium text-white">Check for updates</span>
                     <ChevronRight size={16} className="text-muted" />
                   </button>
-                  {updateStatus ? (
-                    <p role="status" className="px-1 text-xs text-muted">
-                      {updateStatus}
-                    </p>
-                  ) : null}
                 </div>
               </div>
             ) : showPeople ? (

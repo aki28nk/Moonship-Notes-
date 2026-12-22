@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { AppUpdateBanner } from "@/components/app-update-banner";
+import { UpdatePopup } from "@/components/update-popup";
 import { AuthGate } from "@/components/auth/auth-gate";
 import { AndroidBack } from "@/components/native/android-back";
 import { SnapLayer } from "@/components/dashboard/snap-delete";
@@ -34,7 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </NotesProvider>
         <SnapLayer />
         <ServiceWorkerRegistrar />
-        <AppUpdateBanner />
+        <UpdatePopup />
         <AndroidBack />
       </body>
     </html>

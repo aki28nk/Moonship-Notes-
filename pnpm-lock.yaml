@@ -26,9 +26,6 @@ importers:
       '@capacitor/status-bar':
         specifier: ^6.0.3
         version: 6.0.3(@capacitor/core@6.2.4)
-      '@capawesome/capacitor-app-update':
-        specifier: 6.1.0
-        version: 6.1.0(@capacitor/core@6.2.4)
       '@supabase/ssr':
         specifier: ^0.12.7
         version: 0.12.7(@supabase/supabase-js@2.120.1)
@@ -121,11 +118,6 @@ packages:
 
   '@capacitor/status-bar@6.0.3':
     resolution: {integrity: sha512-nFlgSmtx6Zwaw0tEvZgQsWHBeOfWWB/AvEoCApopLT4mHkBVoSrwkLvy2PjZs5wxCbsmqvQczr3XCyTwaDZVQg==}
-    peerDependencies:
-      '@capacitor/core': ^6.0.0
-
-  '@capawesome/capacitor-app-update@6.1.0':
-    resolution: {integrity: sha512-3b3WD7q8Ht+ffj6IgdXdGCkZEaTlqf5U7Ov+3ZKKs7Kf3fWugBewiuQFUl726Pk3SqQJo9t24O9YG8KQCPxeoA==}
     peerDependencies:
       '@capacitor/core': ^6.0.0
 
@@ -1255,10 +1247,6 @@ snapshots:
       '@capacitor/core': 6.2.4
 
   '@capacitor/status-bar@6.0.3(@capacitor/core@6.2.4)':
-    dependencies:
-      '@capacitor/core': 6.2.4
-
-  '@capawesome/capacitor-app-update@6.1.0(@capacitor/core@6.2.4)':
     dependencies:
       '@capacitor/core': 6.2.4
 
