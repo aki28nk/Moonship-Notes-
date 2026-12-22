@@ -1,6 +1,7 @@
 "use client";
 
 import { Heart } from "lucide-react";
+import { commitHaptic } from "@/lib/native/haptics";
 import { useNotes } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +21,7 @@ export function FavoriteButton({ noteId, favorite, className }: FavoriteButtonPr
       onClick={(event) => {
         event.stopPropagation();
         event.preventDefault();
+        void commitHaptic();
         toggleFavorite(noteId);
       }}
       className={cn(

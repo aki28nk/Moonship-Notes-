@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { AppUpdateBanner } from "@/components/app-update-banner";
 import { AuthGate } from "@/components/auth/auth-gate";
+import { AndroidBack } from "@/components/native/android-back";
 import { ServiceWorkerRegistrar } from "@/components/service-worker-registrar";
 import { NotesProvider } from "@/lib/store";
 import "./globals.css";
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </NotesProvider>
         <ServiceWorkerRegistrar />
         <AppUpdateBanner />
+        <AndroidBack />
       </body>
     </html>
   );

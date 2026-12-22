@@ -1,10 +1,11 @@
 "use client";
 
-import { Check, ChevronLeft, Loader2, Palette, Ruler, Share as ShareIcon, Sparkles, Tag } from "lucide-react";
+import { Check, ChevronLeft, Heart, Loader2, Palette, Ruler, Share as ShareIcon, Sparkles, Tag } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePresence } from "@/hooks/use-presence";
 import { AiUnavailableError, suggestCategory, suggestTitle, summarizeNote } from "@/lib/ai";
+import { commitHaptic, tapHaptic } from "@/lib/native/haptics";
 import { NoteDeletedError, useNotes } from "@/lib/store";
 import { createApiRepository } from "@/lib/api/repository";
 import type { Block, Note, ParagraphBlock, Stroke } from "@/lib/types";
@@ -75,6 +76,7 @@ export function EditorScreen({ note }: { note: Note }) {
   }, []);
 
   const toggleRuled = () => {
+    void tapHaptic();
     const next = !ruled;
     setRuled(next);
     try {
@@ -542,6 +544,23 @@ export function EditorScreen({ note }: { note: Note }) {
             </span>
           ) : null}
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              aria-pressed={note.is_favorite}
+              aria-label={note.is_favorite ? "Remove from important" : "Mark note as important"}
+              onClick={() => {
+                void commitHaptic();
+                safeUpdate({ is_favorite: !note.is_favorite });
+              }}
+              className={
+                note.is_favorite
+                  ? "flex items-center gap-1.5 rounded-full border border-ink bg-ink px-3 py-1.5 text-[11px] font-medium text-card-cream transition active:scale-95"
+                  : "flex items-center gap-1.5 rounded-full border border-ink/10 bg-white/40 px-3 py-1.5 text-[11px] font-medium text-ink-soft transition active:scale-95"
+              }
+            >
+              <Heart size={13} fill={note.is_favorite ? "currentColor" : "none"} />
+              {note.is_favorite ? "Important" : "Mark important"}
+            </button>
             {(
               [
                 { key: "title", label: "AI title", icon: Sparkles, run: runAiTitle },

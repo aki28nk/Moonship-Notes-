@@ -5,13 +5,17 @@ import {
   ArrowLeft,
   ChevronRight,
   LayoutList,
+  RefreshCw,
   Sparkles,
   Tags,
   UserRound,
+  Vibrate,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { checkUpdateStatus, openStore } from "@/lib/native/app-update";
+import { hapticsEnabled, setHapticsEnabled, tapHaptic } from "@/lib/native/haptics";
 import type { Profile, ViewMode } from "@/lib/types";
 import { initials } from "@/lib/utils";
 
@@ -67,10 +71,36 @@ export function MenuSheet({
   onManageCategories,
 }: MenuSheetProps) {
   const [showProfile, setShowProfile] = useState(false);
+  const [hapticsOn, setHapticsOn] = useState(true);
+  const [updateStatus, setUpdateStatus] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) setShowProfile(false);
+    else setHapticsOn(hapticsEnabled());
   }, [open]);
+
+  const toggleHaptics = () => {
+    const next = !hapticsOn;
+    setHapticsOn(next);
+    setHapticsEnabled(next);
+    if (next) void tapHaptic();
+  };
+
+  const checkUpdates = async () => {
+    void tapHaptic();
+    setUpdateStatus("Checking...");
+    const status = await checkUpdateStatus();
+    if (!status) {
+      setUpdateStatus("Can't check here - updates come from the store build.");
+      return;
+    }
+    if (status.available) {
+      setUpdateStatus(`Version ${status.availableVersion ?? "new"} is available. Opening the store...`);
+      void openStore();
+      return;
+    }
+    setUpdateStatus(`You're on the latest version (${status.currentVersion ?? "current"}).`);
+  };
 
   return (
     <AnimatePresence>
@@ -148,6 +178,44 @@ export function MenuSheet({
                     ? "Cloud sync is on: notes live in your Supabase project and collaborators see changes in realtime."
                     : "You are working in local mode: notes are stored on this device until Supabase is configured and a session is available."}
                 </p>
+                <div className="mt-4 flex flex-col gap-2">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={hapticsOn}
+                    onClick={toggleHaptics}
+                    className="flex w-full items-center gap-3 rounded-2xl border border-hairline bg-surface px-4 py-3 text-left transition active:scale-[0.99]"
+                  >
+                    <Vibrate size={16} className="text-muted" />
+                    <span className="flex-1 text-sm font-medium text-white">Haptic feedback</span>
+                    <span
+                      aria-hidden
+                      className={`h-6 w-11 rounded-full p-0.5 transition-colors ${
+                        hapticsOn ? "bg-card-lime" : "bg-white/15"
+                      }`}
+                    >
+                      <span
+                        className={`block size-5 rounded-full bg-white transition-transform ${
+                          hapticsOn ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void checkUpdates()}
+                    className="flex w-full items-center gap-3 rounded-2xl border border-hairline bg-surface px-4 py-3 text-left transition active:scale-[0.99]"
+                  >
+                    <RefreshCw size={16} className="text-muted" />
+                    <span className="flex-1 text-sm font-medium text-white">Check for updates</span>
+                    <ChevronRight size={16} className="text-muted" />
+                  </button>
+                  {updateStatus ? (
+                    <p role="status" className="px-1 text-xs text-muted">
+                      {updateStatus}
+                    </p>
+                  ) : null}
+                </div>
               </div>
             ) : (
               <div className="flex flex-col gap-1 pb-2">

@@ -753,7 +753,34 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const sortWithAI = useCallback(async (): Promise<number> => {
-    if (!remoteRef.current) return 0;
+    if (!remoteRef.current) {
+      // Local mode has no server to call: file notes with a keyword heuristic
+      // against the category names so the action still does something honest.
+      let changed = 0;
+      setNotes((prev) =>
+        prev.map((note) => {
+          if (note.deleted_at) return note;
+          const text = textOf(note).toLowerCase();
+          let best: (typeof categories)[number] | null = null;
+          let bestScore = 0;
+          for (const category of categories) {
+            const score = category.name
+              .toLowerCase()
+              .split(/\s+/)
+              .filter((term) => term.length > 2)
+              .reduce((sum, term) => sum + (text.includes(term) ? 1 : 0), 0);
+            if (score > bestScore) {
+              bestScore = score;
+              best = category;
+            }
+          }
+          if (!best || best.id === note.category_id) return note;
+          changed += 1;
+          return { ...note, category_id: best.id, updated_at: nowIso() };
+        }),
+      );
+      return changed;
+    }
     const result = await api<{ updated: number; notes: Note[] }>("/api/ai/resort-all", {
       method: "POST",
     });
@@ -767,7 +794,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     lastSyncedCategories.current = new Map(categoriesNow.map((category) => [category.id, category]));
     setCategories(categoriesNow);
     return result.updated;
-  }, []);
+  }, [categories]);
 
   const value = useMemo<NotesContextValue>(
     () => ({

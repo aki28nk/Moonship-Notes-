@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { tapHaptic } from "@/lib/native/haptics";
 import type { Category, FilterKey } from "@/lib/types";
 
 interface FilterBarProps {
@@ -29,7 +30,10 @@ export function FilterBar({ categories, activeFilter, counts, onSelect }: Filter
             type="button"
             role="tab"
             aria-selected={active}
-            onClick={() => onSelect(pill.key)}
+            onClick={() => {
+              void tapHaptic();
+              onSelect(pill.key);
+            }}
             className={cn(
               "flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-[13px] font-medium transition-colors duration-200",
               active

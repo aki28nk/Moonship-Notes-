@@ -3,6 +3,8 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { AudioLines, Mic, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { suggestCategory, suggestTitle } from "@/lib/ai";
+import { tapHaptic } from "@/lib/native/haptics";
 import { startNativeSpeech, type SpeechSession } from "@/lib/native/speech";
 import { useNotes } from "@/lib/store";
 import { clockTime } from "@/lib/utils";
@@ -20,7 +22,7 @@ interface VoiceModalProps {
  * never an invented one.
  */
 export function VoiceModal({ open, onClose, onCreated }: VoiceModalProps) {
-  const { createNote, addBlock } = useNotes();
+  const { createNote, addBlock, categories, updateNote } = useNotes();
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [transcript, setTranscript] = useState("");
@@ -63,6 +65,7 @@ export function VoiceModal({ open, onClose, onCreated }: VoiceModalProps) {
   }, [open]);
 
   const startRecording = async () => {
+    void tapHaptic();
     setError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -123,6 +126,7 @@ export function VoiceModal({ open, onClose, onCreated }: VoiceModalProps) {
   };
 
   const finish = (asText?: string) => {
+    void tapHaptic();
     stopRecording();
     const text = (asText ?? `${transcript} ${interim}`).trim();
     const note = createNote({
@@ -141,6 +145,32 @@ export function VoiceModal({ open, onClose, onCreated }: VoiceModalProps) {
     stopTracks();
     onClose();
     onCreated(note.id);
+
+    // AI polish (#8): title and file the voice note when the backend is
+    // configured. The raw transcript is already saved, so a failure here just
+    // leaves the note as captured.
+    if (text) {
+      void (async () => {
+        try {
+          const title = await suggestTitle(text);
+          const clean = title.text.trim().slice(0, 80);
+          if (clean) updateNote(note.id, { title: clean });
+          if (categories.length > 0) {
+            const picked = await suggestCategory(
+              text,
+              categories.map((category) => category.name),
+            );
+            const match = categories.find(
+              (category) =>
+                category.name.toLowerCase() === (picked.category ?? "").trim().toLowerCase(),
+            );
+            if (match) updateNote(note.id, { category_id: match.id });
+          }
+        } catch {
+          // AI is optional for voice notes; the transcript is already stored.
+        }
+      })();
+    }
   };
 
   return (

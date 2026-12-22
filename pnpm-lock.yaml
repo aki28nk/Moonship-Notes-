@@ -14,9 +14,15 @@ importers:
       '@capacitor/android':
         specifier: ^6.2.4
         version: 6.2.4(@capacitor/core@6.2.4)
+      '@capacitor/app':
+        specifier: ^6.0.3
+        version: 6.0.3(@capacitor/core@6.2.4)
       '@capacitor/core':
         specifier: ^6.2.4
         version: 6.2.4
+      '@capacitor/haptics':
+        specifier: ^6.0.3
+        version: 6.0.3(@capacitor/core@6.2.4)
       '@capawesome/capacitor-app-update':
         specifier: 6.1.0
         version: 6.1.0(@capacitor/core@6.2.4)
@@ -92,6 +98,11 @@ packages:
     peerDependencies:
       '@capacitor/core': ^6.2.0
 
+  '@capacitor/app@6.0.3':
+    resolution: {integrity: sha512-4gFUCbcVz0N/YYN32OBFerocWXslIv3Nc90gDiRsBkJc0plwK6kIUT6PKa5WtW2kfhteUeCVXQbvArH2fH+0Ug==}
+    peerDependencies:
+      '@capacitor/core': ^6.0.0
+
   '@capacitor/cli@6.2.4':
     resolution: {integrity: sha512-FdGiOT2h1TaxEzJuFy3lBNv2yz13AXoSvnapVyLoJq//gQSS3oCC1VCxTiprcNuXhLyqVRW4CNbH5ejZAqESew==}
     engines: {node: '>=18.0.0'}
@@ -99,6 +110,11 @@ packages:
 
   '@capacitor/core@6.2.4':
     resolution: {integrity: sha512-9AvlC4PE4KErHfVsYNTTQT71gVfKZVk3N4SDYme0fyFbmgL3enjzwJYZxabMuVAcXbGTCzo48SjEcRYg1ByQbw==}
+
+  '@capacitor/haptics@6.0.3':
+    resolution: {integrity: sha512-6yKF0+lRUZEEx1GDFWgnKHia974np7o1OgmRl/btL9cSMZh0TSDZTyDMH/qcy4AM39CfuIeLs4N4h5lwixXLuQ==}
+    peerDependencies:
+      '@capacitor/core': ^6.0.0
 
   '@capawesome/capacitor-app-update@6.1.0':
     resolution: {integrity: sha512-3b3WD7q8Ht+ffj6IgdXdGCkZEaTlqf5U7Ov+3ZKKs7Kf3fWugBewiuQFUl726Pk3SqQJo9t24O9YG8KQCPxeoA==}
@@ -1196,6 +1212,10 @@ snapshots:
     dependencies:
       '@capacitor/core': 6.2.4
 
+  '@capacitor/app@6.0.3(@capacitor/core@6.2.4)':
+    dependencies:
+      '@capacitor/core': 6.2.4
+
   '@capacitor/cli@6.2.4':
     dependencies:
       '@ionic/cli-framework-output': 2.2.8
@@ -1221,6 +1241,10 @@ snapshots:
   '@capacitor/core@6.2.4':
     dependencies:
       tslib: 2.9.1
+
+  '@capacitor/haptics@6.0.3(@capacitor/core@6.2.4)':
+    dependencies:
+      '@capacitor/core': 6.2.4
 
   '@capawesome/capacitor-app-update@6.1.0(@capacitor/core@6.2.4)':
     dependencies:
