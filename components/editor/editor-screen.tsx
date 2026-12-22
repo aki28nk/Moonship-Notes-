@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePresence } from "@/hooks/use-presence";
 import { AiUnavailableError, suggestCategory, suggestTitle, summarizeNote } from "@/lib/ai";
 import { commitHaptic, tapHaptic } from "@/lib/native/haptics";
+import { applyStatusBar } from "@/lib/native/status-bar";
 import { NoteDeletedError, useNotes } from "@/lib/store";
 import { createApiRepository } from "@/lib/api/repository";
 import type { Block, Note, ParagraphBlock, Stroke } from "@/lib/types";
@@ -74,6 +75,11 @@ export function EditorScreen({ note }: { note: Note }) {
       // Storage disabled: paper stays unruled.
     }
   }, []);
+
+  // #1: the status bar follows the note page colour.
+  useEffect(() => {
+    void applyStatusBar(note.color_theme, true);
+  }, [note.color_theme]);
 
   const toggleRuled = () => {
     void tapHaptic();
@@ -422,6 +428,7 @@ export function EditorScreen({ note }: { note: Note }) {
   return (
     <main
       data-selecting={selection ? "true" : "false"}
+      style={{ backgroundColor: note.color_theme }}
       className="min-h-dvh bg-card-cream text-ink md:py-6"
     >
       <div

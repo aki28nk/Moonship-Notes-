@@ -12,6 +12,7 @@ import { MenuSheet } from "@/components/dashboard/menu-sheet";
 import { NoteGrid, NoteGridSkeleton } from "@/components/dashboard/note-grid";
 import { UndoSnackbar } from "@/components/dashboard/undo-snackbar";
 import { VoiceModal } from "@/components/dashboard/voice-modal";
+import { applyStatusBar } from "@/lib/native/status-bar";
 import { useNotes } from "@/lib/store";
 
 export default function DashboardPage() {
@@ -36,6 +37,11 @@ export default function DashboardPage() {
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
+
+  // #1: dark canvas, light status bar icons on the dashboard.
+  useEffect(() => {
+    void applyStatusBar("#0A0A0A", false);
+  }, []);
 
   // Swipe right-to-left anywhere on the dashboard opens the menu (#51).
   const onTouchStart = (event: React.TouchEvent) => {

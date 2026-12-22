@@ -4,16 +4,20 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ChevronRight,
+  History,
   LayoutList,
   RefreshCw,
   Sparkles,
   Tags,
   UserRound,
+  Users,
   Vibrate,
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
+import { addContact, loadContacts, removeContact, type Contact } from "@/lib/contacts";
+import { changelog } from "@/lib/changelog";
 import { checkUpdateStatus, openStore } from "@/lib/native/app-update";
 import { hapticsEnabled, setHapticsEnabled, tapHaptic } from "@/lib/native/haptics";
 import type { Profile, ViewMode } from "@/lib/types";
@@ -71,12 +75,24 @@ export function MenuSheet({
   onManageCategories,
 }: MenuSheetProps) {
   const [showProfile, setShowProfile] = useState(false);
+  const [showPeople, setShowPeople] = useState(false);
+  const [showUpdates, setShowUpdates] = useState(false);
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [usernameQuery, setUsernameQuery] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [lookup, setLookup] = useState<{ found: boolean; message: string } | null>(null);
   const [hapticsOn, setHapticsOn] = useState(true);
   const [updateStatus, setUpdateStatus] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) setShowProfile(false);
-    else setHapticsOn(hapticsEnabled());
+    if (!open) {
+      setShowProfile(false);
+      setShowPeople(false);
+      setShowUpdates(false);
+      return;
+    }
+    setHapticsOn(hapticsEnabled());
+    setContacts(loadContacts());
   }, [open]);
 
   const toggleHaptics = () => {
@@ -100,6 +116,44 @@ export function MenuSheet({
       return;
     }
     setUpdateStatus(`You're on the latest version (${status.currentVersion ?? "current"}).`);
+  };
+
+  /* Local contact profiles (#12): only usernames that exist server-side are added. */
+  const checkUsername = async (event: FormEvent) => {
+    event.preventDefault();
+    const username = usernameQuery.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+      setLookup({ found: false, message: "Usernames are 3-20 letters, numbers or _" });
+      return;
+    }
+    if (contacts.some((contact) => contact.username === username)) {
+      setLookup({ found: false, message: `@${username} is already in your contacts` });
+      return;
+    }
+    setChecking(true);
+    setLookup(null);
+    try {
+      const response = await fetch(`/api/usernames/check?username=${encodeURIComponent(username)}`);
+      if (!response.ok) {
+        setLookup({ found: false, message: "Can't check usernames right now - needs a server connection" });
+        return;
+      }
+      const data = (await response.json()) as { available?: boolean };
+      if (data.available === false) setLookup({ found: true, message: `@${username} exists` });
+      else setLookup({ found: false, message: "User not found" });
+    } catch {
+      setLookup({ found: false, message: "Can't check usernames offline" });
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const addFoundContact = () => {
+    const username = usernameQuery.trim().toLowerCase();
+    setContacts(addContact(username));
+    setLookup(null);
+    setUsernameQuery("");
+    void tapHaptic();
   };
 
   return (
@@ -129,10 +183,13 @@ export function MenuSheet({
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" />
             <div className="mb-2 flex items-center justify-between px-2">
-              {showProfile ? (
+              {showProfile || showPeople ? (
                 <button
                   type="button"
-                  onClick={() => setShowProfile(false)}
+                  onClick={() => {
+                    setShowProfile(false);
+                    setShowPeople(false);
+                  }}
                   className="flex items-center gap-2 text-sm text-muted hover:text-white"
                 >
                   <ArrowLeft size={16} /> Back
@@ -150,7 +207,26 @@ export function MenuSheet({
               </button>
             </div>
 
-            {showProfile ? (
+            {showUpdates ? (
+              <div className="px-2 pb-3">
+                {changelog.map((entry) => (
+                  <section key={entry.version} className="mb-4">
+                    <div className="flex items-baseline justify-between px-1">
+                      <h3 className="text-sm font-semibold text-white">v{entry.version}</h3>
+                      <span className="text-[11px] text-muted">{entry.date}</span>
+                    </div>
+                    <ul className="mt-2 flex flex-col gap-1.5">
+                      {entry.items.map((item) => (
+                        <li key={item} className="flex gap-2 text-xs leading-relaxed text-muted">
+                          <span className="mt-1 size-1.5 shrink-0 rounded-full bg-card-lime" />
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            ) : showProfile ? (
               <div className="px-2 pb-3">
                 <div className="flex items-center gap-4 rounded-2xl bg-white/5 p-4">
                   <span className="grid size-14 place-items-center rounded-full bg-card-coral text-lg font-bold text-ink">
@@ -217,6 +293,77 @@ export function MenuSheet({
                   ) : null}
                 </div>
               </div>
+            ) : showPeople ? (
+              <div className="px-2 pb-3">
+                <p className="text-xs leading-relaxed text-muted">
+                  Contacts are saved on this device. Add someone by their username - only existing
+                  users can be added.
+                </p>
+                <form onSubmit={(event) => void checkUsername(event)} className="mt-3 flex gap-2">
+                  <input
+                    value={usernameQuery}
+                    onChange={(event) => {
+                      setUsernameQuery(event.target.value);
+                      setLookup(null);
+                    }}
+                    placeholder="username"
+                    aria-label="Username to add"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    className="min-w-0 flex-1 rounded-full border border-hairline bg-[#0f0f11] px-4 py-2.5 text-sm text-white placeholder:text-muted/70 outline-none focus:border-white/40"
+                  />
+                  <button
+                    type="submit"
+                    disabled={checking || usernameQuery.trim().length === 0}
+                    className="rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-black transition active:scale-[0.98] disabled:opacity-50"
+                  >
+                    {checking ? "Checking…" : "Check"}
+                  </button>
+                </form>
+                {lookup ? (
+                  <div role="status" className="mt-2 flex items-center gap-2 px-1 text-xs text-muted">
+                    <span className={lookup.found ? "text-card-lime" : undefined}>{lookup.message}</span>
+                    {lookup.found ? (
+                      <button
+                        type="button"
+                        onClick={addFoundContact}
+                        className="rounded-full border border-hairline px-3 py-1 text-[11px] font-medium text-white transition hover:bg-white/10"
+                      >
+                        Add contact
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+                <ul className="mt-4 flex flex-col gap-2">
+                  {contacts.map((contact) => (
+                    <li
+                      key={contact.username}
+                      className="flex items-center gap-3 rounded-2xl border border-hairline bg-surface px-4 py-3"
+                    >
+                      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-card-sky text-xs font-bold text-ink">
+                        {contact.username.slice(0, 2).toUpperCase()}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-white">
+                          {contact.displayName}
+                        </span>
+                        <span className="block truncate text-xs text-muted">@{contact.username}</span>
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Remove @${contact.username}`}
+                        onClick={() => setContacts(removeContact(contact.username))}
+                        className="grid size-7 place-items-center rounded-full bg-white/10 text-muted transition hover:text-white"
+                      >
+                        <X size={13} />
+                      </button>
+                    </li>
+                  ))}
+                  {contacts.length === 0 ? (
+                    <li className="px-1 text-xs text-muted">No contacts yet.</li>
+                  ) : null}
+                </ul>
+              </div>
             ) : (
               <div className="flex flex-col gap-1 pb-2">
                 <MenuRow
@@ -236,6 +383,18 @@ export function MenuSheet({
                   label="Manage Categories"
                   hint={`${categoryCount} categories`}
                   onClick={onManageCategories}
+                />
+                <MenuRow
+                  icon={Users}
+                  label="People"
+                  hint={contacts.length ? `${contacts.length} contacts` : "Find people to share with"}
+                  onClick={() => setShowPeople(true)}
+                />
+                <MenuRow
+                  icon={History}
+                  label="What's new"
+                  hint={`v${changelog[0]?.version ?? "1.0"}`}
+                  onClick={() => setShowUpdates(true)}
                 />
                 <MenuRow
                   icon={UserRound}
