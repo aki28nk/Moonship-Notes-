@@ -1,24 +1,23 @@
-# Moonship Notes v1.0.0
+# Moonship Notes v1.1.10
 
-First public release of Moonship Notes.
+The biggest update so far - the full round of user-reported fixes.
 
 ## Highlights
 
-- **Bento dashboard** - notes and collections in a 2-column grid, filter pills with counts, favourites, inline checklist toggles, search-friendly layout.
-- **Collaborative editor** - mixed blocks: paragraphs, checklists, images and freehand SVG drawings; warm cream sheet; share sheet with collaborator roles.
-- **Selection & formatting mode** - marker highlight, floating cut/copy/duplicate toolbar, dark format bar (font, colour, align, size).
-- **Supabase backend** - profiles, categories, notes, collaborators and share links with Row Level Security, storage policies for note images, and realtime presence + live note sync.
-- **PWA-ready** - installable to the home screen (manifest + service worker).
+- **Create-note sheet** - pick the note type (text, checklist, image, voice, collection) and a category before creating.
+- **Editor upgrades** - bold and italic marks, explicit Done button, ruled lines that follow the body, pen/text/font options.
+- **New intro** - matrix-style falling code behind a serif "hello" hero, first run only, plus a setup page with name, @username and avatar.
+- **Theming from the note page** - 14 note background colours and UI accents that follow the note.
+- **Android native feel** - back button navigates inside the app, haptic feedback everywhere with an on/off switch, status bar follows the page theme.
+- **Real AI** - re-sort, summaries and voice polish via Gemini (`gemini-3.5-flash-lite`).
+- **Sharing** - "Mark important" persists, shared indicator, People contacts with username existence check, profile photo picker.
+- **In-app updates** - update check and a What's new page in the menu.
+- **Fixes** - native speech `matches` crash, important toggle, several editor glitches.
 
 ## Tech
 
-Next.js (App Router) · TypeScript · Tailwind CSS · Framer Motion · Supabase.
+Next.js (App Router) · TypeScript · Tailwind CSS · Framer Motion · Capacitor Android shell · Supabase.
 
 ## Install
 
-Web / PWA: open the app in your browser and choose "Add to Home Screen".
-
-## Known limitations
-
-- Real-time collaboration and sharing require a configured Supabase project (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`) and the migration applied.
-- Voice-to-note currently captures text transcription input; audio storage is on the roadmap.
+Download the debug APK artifact from the GitHub Actions run and install it on Android.
