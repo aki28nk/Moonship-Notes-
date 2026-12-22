@@ -248,7 +248,7 @@ async function callOpenAI(prompt: string): Promise<unknown> {
 }
 
 async function callGemini(prompt: string): Promise<unknown> {
-  const model = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
+  const model = process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY ?? "")}`,
     {
@@ -317,7 +317,7 @@ export async function transcribeAudio(
   }
 
   if (process.env.GEMINI_API_KEY) {
-    const model = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
+    const model = process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
     const base64 = Buffer.from(await audio.arrayBuffer()).toString("base64");
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
