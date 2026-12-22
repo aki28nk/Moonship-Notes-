@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.2.3",
+    date: "2026-12-22",
+    items: [
+      "Removed the fake \"Shared to\" header in the note editor: unshared notes no longer show the label or your own avatar",
+      "The header now shows real collaborators only, and a shared note loads its collaborators as soon as you open it",
+    ],
+  },
+  {
     version: "1.2.2",
     date: "2026-12-22",
     items: [

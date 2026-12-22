@@ -56,7 +56,7 @@ export function EditorScreen({ note }: { note: Note }) {
     updateBlock,
     collaborators,
     categories,
-    profile,
+    refreshCollaborators,
     applyRemoteNote,
     removeRemoteNote,
   } = useNotes();
@@ -122,15 +122,24 @@ export function EditorScreen({ note }: { note: Note }) {
   const activeParagraph =
     activeBlock && "text" in activeBlock ? (activeBlock as ParagraphBlock) : undefined;
 
-  const people = useMemo(() => {
-    const list = collaborators
-      .filter((person) => person.note_id === note.id)
-      .map((person, index) => ({
-        name: person.profile.full_name,
-        color: AVATAR_COLORS[index % AVATAR_COLORS.length],
-      }));
-    return [{ name: profile.full_name, color: "#F8D856" }, ...list];
-  }, [collaborators, note.id, profile.full_name]);
+  // Only real collaborators belong in the header: an unshared note must never
+  // show "Shared to" or the owner's own avatar.
+  const sharedPeople = useMemo(
+    () =>
+      collaborators
+        .filter((person) => person.note_id === note.id)
+        .map((person, index) => ({
+          name: person.profile.full_name,
+          color: AVATAR_COLORS[index % AVATAR_COLORS.length],
+        })),
+    [collaborators, note.id],
+  );
+
+  useEffect(() => {
+    // Cloud mode: load this note's collaborators so the header is truthful on open.
+    // Local mode has no repository, so this is a no-op.
+    void refreshCollaborators(note.id).catch(() => {});
+  }, [note.id, refreshCollaborators]);
 
   useEffect(() => {
     const element = titleRef.current;
@@ -474,8 +483,14 @@ export function EditorScreen({ note }: { note: Note }) {
           </button>
 
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="whitespace-nowrap text-[10px] font-medium leading-tight text-ink-soft">Shared to</span>
-            <AvatarStack people={people} />
+            {sharedPeople.length > 0 ? (
+              <>
+                <span className="whitespace-nowrap text-[10px] font-medium leading-tight text-ink-soft">
+                  Shared to
+                </span>
+                <AvatarStack people={sharedPeople} />
+              </>
+            ) : null}
             <button
               type="button"
               onClick={() =>

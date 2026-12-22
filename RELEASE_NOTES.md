@@ -1,16 +1,13 @@
-# Moonship Notes v1.2.2
+# Moonship Notes v1.2.3
 
-Automatic updates, right inside the app.
+The note header now tells the truth.
 
 ## Highlights
 
-- **Update check on launch** - the app looks up the latest GitHub Release (cached for 6 hours) and opens an update popup when a newer APK exists.
-- **Glowing ring + spiral animation** - a glowing orbital ring with a spiral core spins while the update is offered, speeds up while downloading, and turns into a live progress ring with percentage and MB downloaded.
-- **Opens Android's package installer** - the APK downloads into the app cache, then the system installer opens for you to confirm the install. Nothing is installed silently.
-- **Install permission help** - if Android needs "install unknown apps" permission, the popup opens the right Settings page and continues to the installer automatically when you come back.
-- **Manual check** - "Check for updates" in Settings opens the same popup and tells you when you're up to date.
-- **Recovery** - cancel a download, retry after a network error, or reopen the installer.
+- **No more fake "Shared to"** - the note editor header no longer shows "Shared to" with your own avatar on notes that aren't shared.
+- **Real collaborators only** - when a note really is shared with other people, the header shows those people's avatars.
+- **Loads on open** - opening a shared note fetches its collaborators right away, so the header is accurate without opening the share sheet first.
 
 ## Install
 
-Download `app-debug.apk` from this release (Assets below) and install it on Android. Future versions will be offered in-app with this popup.
+Download `app-debug.apk` from this release (Assets below) and install it on Android. If you already have v1.2.2, open the app and tap **Check for updates** in Settings to get this version through the in-app updater.

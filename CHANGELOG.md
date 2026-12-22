@@ -2,6 +2,10 @@
 
 All notable changes to Moonship Notes.
 
+## 1.2.3 - 2026-12-22
+- Removed the fake "Shared to" header in the note editor: unshared notes no longer show the label or your own avatar
+- The header now shows real collaborators only, and a shared note loads its collaborators as soon as you open it
+
 ## 1.2.2 - 2026-12-22
 - Auto-update popup: checks GitHub Releases on launch and shows a glowing ring + spiral animation when a newer APK is available
 - Update now downloads the APK with live progress (percentage and MB), then opens Android's package installer for you to confirm
