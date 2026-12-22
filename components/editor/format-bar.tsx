@@ -1,6 +1,6 @@
 "use client";
 
-import { AlignCenter, AlignJustify, AlignLeft } from "lucide-react";
+import { AlignCenter, AlignJustify, AlignLeft, Bold, Italic } from "lucide-react";
 import type { BlockAlign, BlockFont } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -9,10 +9,14 @@ interface FormatBarProps {
   align: BlockAlign | undefined;
   size: 14 | 16 | 18 | undefined;
   highlighted: boolean;
+  bold: boolean;
+  italic: boolean;
   onCycleFont: () => void;
   onCycleAlign: () => void;
   onSize: (size: 14 | 16 | 18) => void;
   onToggleHighlight: () => void;
+  onToggleBold: () => void;
+  onToggleItalic: () => void;
 }
 
 const SIZE_CHOICES: Array<14 | 16 | 18> = [14, 16, 18];
@@ -22,10 +26,14 @@ export function FormatBar({
   align,
   size,
   highlighted,
+  bold,
+  italic,
   onCycleFont,
   onCycleAlign,
   onSize,
   onToggleHighlight,
+  onToggleBold,
+  onToggleItalic,
 }: FormatBarProps) {
   const AlignIcon = align === "center" ? AlignCenter : align === "justify" ? AlignJustify : AlignLeft;
   const fontLabel = font === "serif" ? "Serif" : font === "mono" ? "Mono" : "Sans";
@@ -49,6 +57,32 @@ export function FormatBar({
           >
             Aa
           </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleBold}
+          aria-label={bold ? "Remove bold" : "Bold selection"}
+          aria-pressed={bold}
+          className={cn(
+            "grid size-10 place-items-center rounded-full transition active:scale-95 hover:bg-white/10",
+            bold ? "bg-white text-black" : "text-white",
+          )}
+        >
+          <Bold size={17} />
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleItalic}
+          aria-label={italic ? "Remove italic" : "Italicize selection"}
+          aria-pressed={italic}
+          className={cn(
+            "grid size-10 place-items-center rounded-full transition active:scale-95 hover:bg-white/10",
+            italic ? "bg-white text-black" : "text-white",
+          )}
+        >
+          <Italic size={17} />
         </button>
 
         <button

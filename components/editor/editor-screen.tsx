@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, Loader2, Palette, Ruler, Share as ShareIcon, Sparkles, Tag } from "lucide-react";
+import { Check, ChevronLeft, Loader2, Palette, Ruler, Share as ShareIcon, Sparkles, Tag } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePresence } from "@/hooks/use-presence";
@@ -253,8 +253,10 @@ export function EditorScreen({ note }: { note: Note }) {
   };
 
   const highlighted = Boolean(activeParagraph?.marks?.some((mark) => mark.style === "highlight"));
+  const bold = Boolean(activeParagraph?.marks?.some((mark) => mark.style === "bold"));
+  const italic = Boolean(activeParagraph?.marks?.some((mark) => mark.style === "italic"));
 
-  const toggleHighlight = () => {
+  const toggleMark = (style: "highlight" | "bold" | "italic") => {
     const domSelection = window.getSelection();
     const id = selection?.blockId;
     if (!domSelection || domSelection.isCollapsed || !id) return;
@@ -271,23 +273,28 @@ export function EditorScreen({ note }: { note: Note }) {
     updateBlock(note.id, id, (block) => {
       if (!("text" in block)) return block;
       const marks = (block.marks ?? []).filter(
-        (mark) => mark.style !== "highlight" || mark.end <= start || mark.start >= start + length,
+        (mark) => mark.style !== style || mark.end <= start || mark.start >= start + length,
       );
-      if (!marks.some((mark) => mark.style === "highlight" && mark.start === start && mark.end === start + length)) {
-        marks.push({ start, end: start + length, style: "highlight" });
+      if (!marks.some((mark) => mark.style === style && mark.start === start && mark.end === start + length)) {
+        marks.push({ start, end: start + length, style });
       }
       return { ...block, marks };
     });
 
+    // Mirror it in the DOM so the caret doesn't jump.
     try {
-      const mark = document.createElement("mark");
-      mark.className = "highlight-mark";
-      range.surroundContents(mark);
+      const wrapper = document.createElement(style === "highlight" ? "mark" : style === "bold" ? "strong" : "em");
+      if (style === "highlight") wrapper.className = "highlight-mark";
+      range.surroundContents(wrapper);
     } catch {
-      document.execCommand("hiliteColor", false, "#fde047");
+      document.execCommand(style === "highlight" ? "hiliteColor" : style, false, style === "highlight" ? "#fde047" : undefined);
     }
     setSelection(null);
   };
+
+  const toggleHighlight = () => toggleMark("highlight");
+  const toggleBold = () => toggleMark("bold");
+  const toggleItalic = () => toggleMark("italic");
 
   const patchParagraph = (patch: Partial<ParagraphBlock>) => {
     if (!activeId) return;
@@ -445,6 +452,18 @@ export function EditorScreen({ note }: { note: Note }) {
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="whitespace-nowrap text-[10px] font-medium leading-tight text-ink-soft">Shared to</span>
             <AvatarStack people={people} />
+            <button
+              type="button"
+              onClick={() =>
+                note.parent_collection_id
+                  ? router.push(`/notes?id=${note.parent_collection_id}`)
+                  : router.push("/")
+              }
+              aria-label="Done - save and go back"
+              className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-card-cream transition active:scale-95"
+            >
+              <Check size={18} strokeWidth={2.8} />
+            </button>
             <div className="relative">
               <button
                 type="button"
@@ -605,10 +624,14 @@ export function EditorScreen({ note }: { note: Note }) {
           align={activeParagraph?.align}
           size={activeParagraph?.size}
           highlighted={highlighted}
+          bold={bold}
+          italic={italic}
           onCycleFont={cycleFont}
           onCycleAlign={cycleAlign}
           onSize={(size) => patchParagraph({ size })}
           onToggleHighlight={toggleHighlight}
+          onToggleBold={toggleBold}
+          onToggleItalic={toggleItalic}
         />
       ) : (
         <div className="fixed inset-x-0 bottom-0 z-20 flex justify-center pb-[max(18px,env(safe-area-inset-bottom))]">
