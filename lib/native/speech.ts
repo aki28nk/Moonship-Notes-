@@ -39,7 +39,7 @@ export async function startNativeSpeech({ onText, onError }: SpeechHandlers): Pr
   }
 
   const listener = await SpeechRecognition.addListener("partialResults", (data) => {
-    const text = data.matches?.[0];
+    const text = data?.matches?.[0];
     if (text) onText(text, false);
   });
 
@@ -51,7 +51,7 @@ export async function startNativeSpeech({ onText, onError }: SpeechHandlers): Pr
   // utterance arrives through it once the recognizer settles.
   void SpeechRecognition.start({ language, partialResults: true, popup: false })
     .then((result) => {
-      const text = result.matches?.[0];
+      const text = result?.matches?.[0];
       if (text) onText(text, true);
     })
     .catch((error: unknown) => {

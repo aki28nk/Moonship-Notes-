@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
+  Camera,
   ChevronRight,
   History,
   LayoutList,
@@ -15,11 +16,12 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { addContact, loadContacts, removeContact, type Contact } from "@/lib/contacts";
 import { changelog } from "@/lib/changelog";
 import { checkUpdateStatus, openStore } from "@/lib/native/app-update";
 import { hapticsEnabled, setHapticsEnabled, tapHaptic } from "@/lib/native/haptics";
+import { loadLocalAvatar, readImageAsDataUrl, saveLocalAvatar } from "@/lib/profile-avatar";
 import type { Profile, ViewMode } from "@/lib/types";
 import { initials } from "@/lib/utils";
 
@@ -34,6 +36,12 @@ interface MenuSheetProps {
   onSortWithAI: () => void;
   onToggleView: () => void;
   onManageCategories: () => void;
+  /** Persists the profile (cloud) - absent in local-only mode. */
+  onSaveProfile?: (input: {
+    full_name: string;
+    username: string;
+    avatar_url: string | null;
+  }) => Promise<void>;
 }
 
 interface MenuRowProps {
@@ -73,6 +81,7 @@ export function MenuSheet({
   onSortWithAI,
   onToggleView,
   onManageCategories,
+  onSaveProfile,
 }: MenuSheetProps) {
   const [showProfile, setShowProfile] = useState(false);
   const [showPeople, setShowPeople] = useState(false);
@@ -83,6 +92,8 @@ export function MenuSheet({
   const [lookup, setLookup] = useState<{ found: boolean; message: string } | null>(null);
   const [hapticsOn, setHapticsOn] = useState(true);
   const [updateStatus, setUpdateStatus] = useState<string | null>(null);
+  const [localAvatar, setLocalAvatar] = useState<string | null>(null);
+  const avatarInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) {
@@ -93,7 +104,43 @@ export function MenuSheet({
     }
     setHapticsOn(hapticsEnabled());
     setContacts(loadContacts());
+    setLocalAvatar(loadLocalAvatar());
   }, [open]);
+
+  /* Profile photo (#33): upload in cloud mode, keep it on the device otherwise. */
+  const avatarSrc = profile.avatar_url ?? localAvatar;
+
+  const pickAvatar = async (file: File | undefined) => {
+    if (!file) return;
+    void tapHaptic();
+    try {
+      const dataUrl = await readImageAsDataUrl(file);
+      if (syncMode === "cloud" && onSaveProfile) {
+        try {
+          const form = new FormData();
+          form.append("file", file);
+          const response = await fetch("/api/profile/avatar", { method: "POST", body: form });
+          if (response.ok) {
+            const { url } = (await response.json()) as { url?: string };
+            if (url) {
+              await onSaveProfile({
+                full_name: profile.full_name,
+                username: profile.username ?? "",
+                avatar_url: url,
+              });
+              return;
+            }
+          }
+        } catch {
+          // No server session: fall through to the device-local avatar.
+        }
+      }
+      saveLocalAvatar(dataUrl);
+      setLocalAvatar(dataUrl);
+    } catch {
+      // Unreadable image: keep the current avatar.
+    }
+  };
 
   const toggleHaptics = () => {
     const next = !hapticsOn;
@@ -229,9 +276,37 @@ export function MenuSheet({
             ) : showProfile ? (
               <div className="px-2 pb-3">
                 <div className="flex items-center gap-4 rounded-2xl bg-white/5 p-4">
-                  <span className="grid size-14 place-items-center rounded-full bg-card-coral text-lg font-bold text-ink">
-                    {initials(profile.full_name)}
-                  </span>
+                  <div className="relative shrink-0">
+                    {avatarSrc ? (
+                      <img
+                        src={avatarSrc}
+                        alt="Your profile photo"
+                        className="size-14 rounded-full object-cover"
+                      />
+                    ) : (
+                      <span className="grid size-14 place-items-center rounded-full bg-card-coral text-lg font-bold text-ink">
+                        {initials(profile.full_name)}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => avatarInput.current?.click()}
+                      aria-label="Change profile photo"
+                      className="absolute -bottom-1 -right-1 grid size-6 place-items-center rounded-full border border-black/10 bg-white text-black shadow"
+                    >
+                      <Camera size={12} />
+                    </button>
+                    <input
+                      ref={avatarInput}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(event) => {
+                        void pickAvatar(event.target.files?.[0]);
+                        event.target.value = "";
+                      }}
+                    />
+                  </div>
                   <div className="min-w-0">
                     <p className="truncate text-lg font-semibold text-white">{profile.full_name}</p>
                     <p className="truncate text-sm text-muted">
