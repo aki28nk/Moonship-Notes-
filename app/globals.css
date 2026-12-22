@@ -155,6 +155,101 @@ header {
   user-select: none;
 }
 
+/* Frosted glass chrome (#34), with the WebView-safe blur fallback. */
+.glass-pill {
+  background: rgba(255, 255, 255, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 6px 18px rgba(20, 20, 20, 0.1);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+}
+.glass-panel {
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-pill {
+    background: rgba(255, 255, 255, 0.85);
+  }
+  .glass-panel {
+    background: rgba(255, 255, 255, 0.95);
+  }
+}
+
+/* Thanos-snap delete (#22): the card dissolves into dust while a mini bin pops. */
+@keyframes note-snap {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+    filter: none;
+  }
+  55% {
+    transform: scale(1.03) rotate(-0.4deg);
+    opacity: 0.85;
+    filter: saturate(0.7) blur(0.6px);
+  }
+  100% {
+    transform: scale(0.82) rotate(0.8deg);
+    opacity: 0;
+    filter: blur(9px);
+  }
+}
+.note-snapping {
+  animation: note-snap 0.42s cubic-bezier(0.3, 0.1, 0.3, 1) forwards;
+  pointer-events: none;
+}
+@keyframes dust-fly {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.6);
+    background-position: 50% 50%;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.35);
+    background-position: 50% 50%;
+  }
+}
+.dust-layer {
+  position: absolute;
+  inset: -12%;
+  pointer-events: none;
+  background-image:
+    radial-gradient(2px 2px at 18% 62%, rgba(245, 238, 216, 0.9), transparent 60%),
+    radial-gradient(2px 2px at 32% 28%, rgba(245, 238, 216, 0.8), transparent 60%),
+    radial-gradient(3px 3px at 47% 71%, rgba(253, 224, 71, 0.75), transparent 60%),
+    radial-gradient(2px 2px at 61% 35%, rgba(245, 238, 216, 0.85), transparent 60%),
+    radial-gradient(2px 2px at 72% 58%, rgba(245, 238, 216, 0.7), transparent 60%),
+    radial-gradient(3px 3px at 84% 44%, rgba(253, 224, 71, 0.6), transparent 60%),
+    radial-gradient(2px 2px at 26% 84%, rgba(245, 238, 216, 0.7), transparent 60%),
+    radial-gradient(2px 2px at 55% 15%, rgba(245, 238, 216, 0.8), transparent 60%);
+  background-size: 100% 100%;
+  animation: dust-fly 0.45s ease-out forwards;
+}
+@keyframes trash-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.6);
+  }
+  35% {
+    opacity: 1;
+    transform: translateY(0) scale(1.1);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.9);
+  }
+}
+.trash-pop {
+  animation: trash-pop 0.45s ease-out forwards;
+}
+
 /* Collaborator cursor pin */
 @keyframes pin-bob {
   0%,

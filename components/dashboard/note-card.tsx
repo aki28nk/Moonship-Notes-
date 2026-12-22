@@ -2,6 +2,7 @@
 
 import { Check, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { useNotes } from "@/lib/store";
 import type { ChecklistBlock, Note } from "@/lib/types";
 import { cn, relativeTime } from "@/lib/utils";
@@ -10,6 +11,14 @@ import { FavoriteButton } from "./favorite-button";
 export function NoteCard({ note }: { note: Note }) {
   const router = useRouter();
   const { toggleChecklistItem, deleteNote } = useNotes();
+  const [snapping, setSnapping] = useState(false);
+  // #22: let the snap animation play, then actually soft-delete.
+  const snap = (event: React.MouseEvent) => {
+    event.stopPropagation();
+    if (snapping) return;
+    setSnapping(true);
+    window.setTimeout(() => deleteNote(note.id), 420);
+  };
   const checklist = note.content.find(
     (block): block is ChecklistBlock => block.kind === "checklist",
   );
@@ -43,6 +52,7 @@ export function NoteCard({ note }: { note: Note }) {
       className={cn(
         "group relative flex min-h-[172px] cursor-pointer flex-col overflow-hidden rounded-card p-4 text-ink shadow-card",
         "transition-transform duration-200 active:scale-[0.985] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
+        snapping && "note-snapping",
       )}
     >
       <div className="flex items-start justify-between gap-2">
@@ -51,10 +61,8 @@ export function NoteCard({ note }: { note: Note }) {
           <button
             type="button"
             aria-label={`Delete note ${note.title}`}
-            onClick={(event) => {
-              event.stopPropagation();
-              deleteNote(note.id);
-            }}
+            disabled={snapping}
+            onClick={snap}
             className="grid size-7 place-items-center rounded-full bg-black/5 text-ink/40 opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-black/10 hover:text-ink"
           >
             <Trash2 size={13} />
@@ -120,6 +128,17 @@ export function NoteCard({ note }: { note: Note }) {
           {note.emoji_badge ? <span aria-hidden className="text-sm">{note.emoji_badge}</span> : null}
         </div>
       )}
+
+      {snapping ? (
+        <>
+          <span className="dust-layer" aria-hidden />
+          <span className="absolute inset-0 z-10 grid place-items-center" aria-hidden>
+            <span className="trash-pop grid size-10 place-items-center rounded-full bg-ink text-card-cream shadow-card">
+              <Trash2 size={16} />
+            </span>
+          </span>
+        </>
+      ) : null}
     </div>
   );
 }

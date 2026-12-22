@@ -446,7 +446,7 @@ export function EditorScreen({ note }: { note: Note }) {
                 : router.push("/")
             }
             aria-label="Back"
-            className="grid size-11 shrink-0 place-items-center rounded-full bg-[#E8DFC6] text-ink transition active:scale-95"
+            className="grid size-11 shrink-0 place-items-center rounded-full glass-pill text-ink transition active:scale-95"
           >
             <ChevronLeft size={20} />
           </button>
@@ -472,12 +472,12 @@ export function EditorScreen({ note }: { note: Note }) {
                 onClick={() => setPaletteOpen((open) => !open)}
                 aria-label="Note colour"
                 aria-expanded={paletteOpen}
-                className="grid size-11 shrink-0 place-items-center rounded-full bg-[#E8DFC6] text-ink transition active:scale-95"
+                className="grid size-11 shrink-0 place-items-center rounded-full glass-pill text-ink transition active:scale-95"
               >
                 <Palette size={18} />
               </button>
               {paletteOpen ? (
-                <div className="absolute right-0 top-12 z-30 flex w-44 flex-wrap gap-2 rounded-2xl border border-ink/10 bg-white/95 p-3 shadow-card backdrop-blur">
+                <div className="absolute right-0 top-12 z-30 flex w-44 flex-wrap gap-2 rounded-2xl border border-ink/10 glass-panel p-3 shadow-card">
                   {NOTE_COLORS.map((color) => (
                     <button
                       key={color}
@@ -503,7 +503,7 @@ export function EditorScreen({ note }: { note: Note }) {
               className={
                 ruled
                   ? "grid size-11 shrink-0 place-items-center rounded-full bg-ink text-card-cream transition active:scale-95"
-                  : "grid size-11 shrink-0 place-items-center rounded-full bg-[#E8DFC6] text-ink transition active:scale-95"
+                  : "grid size-11 shrink-0 place-items-center rounded-full glass-pill text-ink transition active:scale-95"
               }
             >
               <Ruler size={18} />
@@ -512,7 +512,7 @@ export function EditorScreen({ note }: { note: Note }) {
               type="button"
               onClick={() => setShareOpen(true)}
               aria-label="Share or export note"
-              className="grid size-11 shrink-0 place-items-center rounded-full bg-[#E8DFC6] text-ink transition active:scale-95"
+              className="grid size-11 shrink-0 place-items-center rounded-full glass-pill text-ink transition active:scale-95"
             >
               <ShareIcon size={18} />
             </button>
