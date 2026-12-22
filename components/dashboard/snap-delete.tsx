@@ -41,19 +41,19 @@ export function SnapLayer() {
 }
 
 const T = {
-  cloneDur: 420,
-  spawnEnd: 280,
-  canEnter: 150,
-  canEnterDur: 440,
-  suckStart: 380,
-  suckEnd: 1120,
-  gulpAt: 1085,
-  gulpDur: 220,
-  closeAt: 1120,
-  closeDur: 230,
-  canExitAt: 1500,
-  canExitDur: 380,
-  end: 1900,
+  cloneDur: 640,
+  spawnEnd: 440,
+  canEnter: 230,
+  canEnterDur: 560,
+  suckStart: 600,
+  suckEnd: 1850,
+  gulpAt: 1800,
+  gulpDur: 260,
+  closeAt: 1850,
+  closeDur: 310,
+  canExitAt: 2500,
+  canExitDur: 500,
+  end: 3120,
 };
 
 interface Particle {
@@ -118,7 +118,8 @@ function buildParticles(
   mouthY: number,
 ): Particle[] {
   const area = rect.width * rect.height;
-  const count = clamp(Math.round(area / 130), 90, 210);
+  // Many more, much smaller grains so the card reads as fine dust.
+  const count = clamp(Math.round(area / 40), 260, 620);
   const particles: Particle[] = [];
   const padX = rect.width * 0.04;
   const padY = rect.height * 0.04;
@@ -133,27 +134,33 @@ function buildParticles(
       Math.hypot(sx - (rect.left + rect.width / 2), sy - (rect.top + rect.height / 2)) /
         Math.max(1, Math.hypot(rect.width / 2, rect.height / 2)),
     );
-    const suckAt = T.suckStart + edge * 90 + Math.random() * 110;
-    const suckDur = 500 + Math.random() * 260;
-    const midX = (sx + mouthX) / 2;
-    const midY = (sy + mouthY) / 2;
-    const perpX = -(mouthY - sy);
-    const perpY = mouthX - sx;
-    const perpLen = Math.hypot(perpX, perpY) || 1;
-    const swirl = (Math.random() - 0.5) * 120;
+    const suckAt = T.suckStart + edge * 120 + Math.random() * 150;
+    const suckDur = 620 + Math.random() * 320;
+    // Path into the can: a control point along the line to the can mouth with
+    // only a small sideways bend, pulled slightly DOWN. Earlier the swirl was
+    // perpendicular to the whole vector and bent upward, so dust appeared to
+    // fly off toward a top corner before turning back.
+    const dx = mouthX - sx;
+    const dy = mouthY - sy;
+    const dist = Math.hypot(dx, dy) || 1;
+    const perpX = -dy / dist;
+    const perpY = dx / dist;
+    const swirl = (Math.random() - 0.5) * Math.min(60, dist * 0.28);
     particles.push({
       sx,
       sy,
-      vx: (Math.random() - 0.5) * 0.075,
-      vy: -0.02 - Math.random() * 0.055,
-      size: 1 + Math.random() * 2.4,
+      vx: (Math.random() - 0.5) * 0.045,
+      vy: (Math.random() - 0.5) * 0.03,
+      size: 0.6 + Math.random() * 1.35,
       color: palette[Math.floor(Math.random() * palette.length)] ?? "#F5EED8",
       delay,
       suckAt,
       suckDur,
-      cx: midX + (perpX / perpLen) * swirl,
-      cy: midY + (perpY / perpLen) * swirl - 20 - Math.random() * 30,
-      wobble: 2 + Math.random() * 5,
+      cx: sx + dx * 0.55 + perpX * swirl,
+      // Never let the bend lift the path above where the grain started: the
+      // can is at the bottom, so dust must only travel down and sideways.
+      cy: Math.max(sy - 1, sy + dy * 0.55 + perpY * swirl + 18),
+      wobble: 1.5 + Math.random() * 4,
       phase: Math.random() * Math.PI * 2,
     });
   }
@@ -349,14 +356,22 @@ export function playSnapDelete({
     }
     ctx.scale(dpr, dpr);
 
+    // Attach first: getBoundingClientRect() is all zeros while detached, which
+    // used to send every particle to the top-left corner of the screen.
+    layer.appendChild(container);
+
+    // Measure the can's resting position (keep the horizontal centring, drop
+    // the offscreen intro translate/scale) so the dust is pulled into the
+    // real mouth at the bottom of the screen.
+    const restingTransform = can.style.transform;
+    can.style.transform = "translateX(-50%)";
     const bodyRect = body.getBoundingClientRect();
     const mouthX = bodyRect.left + bodyRect.width / 2;
-    const mouthY = bodyRect.top + 3;
+    const mouthY = bodyRect.top + 6;
+    can.style.transform = restingTransform;
 
     const palette = samplePalette(source, fallbackColor);
     const particles = buildParticles(rect, palette, mouthX, mouthY);
-
-    layer.appendChild(container);
 
     // Delete now so the Undo snackbar shows while the animation plays.
     commit();
@@ -499,7 +514,7 @@ export function playSnapDelete({
         const spawnAlpha = clamp(age / 70, 0, 1);
 
         if (t < p.suckAt) {
-          ctx.globalAlpha = spawnAlpha * 0.95;
+          ctx.globalAlpha = spawnAlpha * 0.92;
           ctx.fillStyle = p.color;
           const size = p.size;
           ctx.fillRect(driftX - size / 2, driftY - size / 2, size, size);
@@ -513,9 +528,9 @@ export function playSnapDelete({
         const inv = 1 - e;
         const x = inv * inv * driftX + 2 * inv * e * p.cx + e * e * mouthX;
         const y = inv * inv * driftY + 2 * inv * e * p.cy + e * e * mouthY;
-        const fade = clamp(1 - (u - 0.82) / 0.18, 0, 1);
+        const fade = clamp(1 - (u - 0.86) / 0.14, 0, 1);
         const size = p.size * (1 - 0.55 * e);
-        ctx.globalAlpha = spawnAlpha * 0.95 * fade;
+        ctx.globalAlpha = spawnAlpha * 0.92 * fade;
         ctx.fillStyle = p.color;
 
         // Short motion streak at the fastest part of the pull.

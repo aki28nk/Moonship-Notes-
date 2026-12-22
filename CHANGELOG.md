@@ -2,6 +2,10 @@
 
 All notable changes to Moonship Notes.
 
+## 1.2.1 - 2026-12-22
+- Delete dust is now much finer and denser, and the whole snap animation plays slower
+- Fixed the dust curving up toward a corner: particles now flow straight down into the trash can
+
 ## 1.2.0 - 2026-12-22
 - Delete animation rebuilt: the note zooms out and blurs, dissolves into dust, a trash can rises from the bottom, swallows the dust, closes its lid and goes back down - with Undo showing meanwhile
 - New Delete button inside the note editor (Undo brings the note back)

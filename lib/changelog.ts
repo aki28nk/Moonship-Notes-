@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.2.1",
+    date: "2026-12-22",
+    items: [
+      "Delete dust is now much finer and denser, and the whole snap animation plays slower",
+      "Fixed the dust curving up toward a corner: particles now flow straight down into the trash can",
+    ],
+  },
+  {
     version: "1.2.0",
     date: "2026-12-22",
     items: [

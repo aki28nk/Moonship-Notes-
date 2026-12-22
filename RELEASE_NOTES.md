@@ -1,17 +1,12 @@
-# Moonship Notes v1.2.0
+# Moonship Notes v1.2.1
 
-Delete, rebuilt the way the user described - plus delete inside the editor.
+The Thanos-snap delete, tuned.
 
 ## Highlights
 
-- **Thanos-snap delete** - on the home screen the note zooms out a little and blurs, dissolves into dust-like particles, a trash can pops up from the bottom, sucks every particle in, the lid closes and the can goes back down. The Undo snackbar shows the whole time.
-- **Delete inside the editor** - a Delete button right in the note, with Undo on the way back home.
-- **Always-visible delete** - the trash button on note cards is no longer hover-only; collections can be deleted from the home screen as well.
-- **Fix** - a freshly created note could vanish in server mode before its first sync finished (404 race with the live-sync poll).
-
-## Tech
-
-Next.js (App Router) · TypeScript · Tailwind CSS · Framer Motion · Canvas dust simulation · Capacitor Android shell.
+- **Finer, denser dust** - hundreds more particles, each much smaller, so the card dissolves like fine ash.
+- **Slower, more readable sequence** - zoom + blur, dust formation, the trash can rising, the dust stream, the lid closing and the can dropping back down all take their time now.
+- **Straight into the can** - fixed the dust bending up toward a corner; every particle now flows down into the trash can mouth.
 
 ## Install
 
