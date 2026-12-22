@@ -146,6 +146,15 @@ mark.highlight-mark {
   animation: rec-pulse 1.1s ease-in-out infinite;
 }
 
+/* Chrome text is not content: a drag on the UI shouldn't start a selection (#29). */
+button,
+label,
+nav,
+header {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* Collaborator cursor pin */
 @keyframes pin-bob {
   0%,

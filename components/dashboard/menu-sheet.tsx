@@ -4,7 +4,6 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ChevronRight,
-  Info,
   LayoutList,
   Sparkles,
   Tags,
@@ -27,7 +26,6 @@ interface MenuSheetProps {
   onSortWithAI: () => void;
   onToggleView: () => void;
   onManageCategories: () => void;
-  onShowIntro: () => void;
 }
 
 interface MenuRowProps {
@@ -67,7 +65,6 @@ export function MenuSheet({
   onSortWithAI,
   onToggleView,
   onManageCategories,
-  onShowIntro,
 }: MenuSheetProps) {
   const [showProfile, setShowProfile] = useState(false);
 
@@ -171,12 +168,6 @@ export function MenuSheet({
                   label="Manage Categories"
                   hint={`${categoryCount} categories`}
                   onClick={onManageCategories}
-                />
-                <MenuRow
-                  icon={Info}
-                  label="Intro & Basics"
-                  hint="What Moonship can do"
-                  onClick={onShowIntro}
                 />
                 <MenuRow
                   icon={UserRound}

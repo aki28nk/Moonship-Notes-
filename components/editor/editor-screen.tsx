@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronLeft, Palette, Ruler, Share as ShareIcon } from "lucide-react";
+import { ChevronLeft, Loader2, Palette, Ruler, Share as ShareIcon, Sparkles, Tag } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePresence } from "@/hooks/use-presence";
+import { AiUnavailableError, suggestCategory, suggestTitle, summarizeNote } from "@/lib/ai";
 import { NoteDeletedError, useNotes } from "@/lib/store";
 import { createApiRepository } from "@/lib/api/repository";
 import type { Block, Note, ParagraphBlock, Stroke } from "@/lib/types";
@@ -19,7 +20,22 @@ import { ShareSheet } from "./share-sheet";
 const AVATAR_COLORS = ["#E67550", "#9EC5E5", "#B8E068", "#F8D856", "#C9A7E8"];
 
 /** Same palette the dashboard cards already use for `color_theme`. */
-const NOTE_COLORS = ["#F5EED8", "#F8D856", "#E67550", "#9EC5E5", "#B8E068", "#C9A7E8", "#F3C9D4"];
+const NOTE_COLORS = [
+  "#F5EED8", // cream
+  "#F8D856", // butter
+  "#F3C9D4", // blush
+  "#B8E068", // mint
+  "#9EC5E5", // sky
+  "#C9A7E8", // lilac
+  "#E67550", // coral
+  "#EBD3A8", // sand
+  "#BFD8C2", // sage
+  "#E8B4B8", // rose
+  "#C7CEDA", // slate
+  "#FDE047", // lemon
+  "#D9C7F0", // mauve
+  "#F0D2B4", // peach
+];
 
 const blockText = (block: Block): string => {
   if (block.kind === "checklist") return block.items.map((item) => item.text).join(" ");
@@ -36,6 +52,7 @@ export function EditorScreen({ note }: { note: Note }) {
     addBlock,
     updateBlock,
     collaborators,
+    categories,
     profile,
     applyRemoteNote,
     removeRemoteNote,
@@ -46,6 +63,8 @@ export function EditorScreen({ note }: { note: Note }) {
   const [deletedDialog, setDeletedDialog] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [ruled, setRuled] = useState(false);
+  const [aiBusy, setAiBusy] = useState<null | "summary" | "title" | "category">(null);
+  const [aiNotice, setAiNotice] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -144,21 +163,7 @@ export function EditorScreen({ note }: { note: Note }) {
         kind: "checklist",
         items: [{ id: uid("item"), text: "", done: false }],
       });
-    if (kind === "summary") {
-      const text = note.content.map(blockText).filter(Boolean).join(" ").trim();
-      const summary =
-        text
-          .split(/(?<=[.!?])\s+/)
-          .slice(0, 2)
-          .join(" ")
-          .slice(0, 220) || "Nothing written yet - add a few lines and summarize again.";
-      safeUpdate({ ai_summary: summary });
-      insertAfterActive({
-        id: uid("block"),
-        kind: "quote",
-        text: summary === "Nothing written yet - add a few lines and summarize again." ? summary : `Summary: ${summary}`,
-      });
-    }
+    if (kind === "summary") void runAiSummary();
   };
 
   const onList = () => {
@@ -319,6 +324,92 @@ export function EditorScreen({ note }: { note: Note }) {
     }
   };
 
+  /* ---------- AI actions (Edge Function; the key never ships in the app) ---------- */
+
+  const notice = (message: string) => {
+    setAiNotice(message);
+    window.setTimeout(() => setAiNotice((current) => (current === message ? null : current)), 4000);
+  };
+
+  /** Everything the model may look at: title plus editable block text. */
+  const noteText = () => {
+    const body = note.content.map(blockText).filter(Boolean).join(" ").trim();
+    return [note.title, body].filter(Boolean).join("\n").trim();
+  };
+
+  const heuristicSummary = (text: string) =>
+    text
+      .split(/(?<=[.!?])\s+/)
+      .slice(0, 2)
+      .join(" ")
+      .slice(0, 220) || "Nothing written yet - add a few lines and summarize again.";
+
+  const aiFailure = (error: unknown, fallback: string) => {
+    if (error instanceof AiUnavailableError) return `${error.message}. ${fallback}`;
+    return `AI request failed. ${fallback}`;
+  };
+
+  const runAiSummary = async () => {
+    const text = note.content.map(blockText).filter(Boolean).join(" ").trim();
+    let summary = heuristicSummary(text);
+    setAiBusy("summary");
+    try {
+      const result = await summarizeNote(noteText());
+      if (result.text.trim()) summary = result.text.trim();
+    } catch (error) {
+      notice(aiFailure(error, "Inserted a local summary instead."));
+    } finally {
+      setAiBusy(null);
+    }
+    safeUpdate({ ai_summary: summary });
+    insertAfterActive({
+      id: uid("block"),
+      kind: "quote",
+      text: summary === heuristicSummary("") ? summary : `Summary: ${summary}`,
+    });
+  };
+
+  const runAiTitle = async () => {
+    if (!noteText()) {
+      notice("Write something first, then ask AI for a title.");
+      return;
+    }
+    setAiBusy("title");
+    try {
+      const result = await suggestTitle(noteText());
+      const title = result.text.trim().slice(0, 120);
+      if (title) safeUpdate({ title });
+      else notice("AI returned an empty title.");
+    } catch (error) {
+      notice(aiFailure(error, "Title unchanged."));
+    } finally {
+      setAiBusy(null);
+    }
+  };
+
+  const runAiCategory = async () => {
+    if (categories.length === 0) {
+      notice("Create a category first, then AI can pick one.");
+      return;
+    }
+    setAiBusy("category");
+    try {
+      const result = await suggestCategory(
+        noteText(),
+        categories.map((category) => category.name),
+      );
+      const match = categories.find(
+        (category) => category.name.toLowerCase() === (result.category ?? "").trim().toLowerCase(),
+      );
+      if (match) safeUpdate({ category_id: match.id });
+      else notice("AI found no matching category.");
+    } catch (error) {
+      notice(aiFailure(error, "Category unchanged."));
+    } finally {
+      setAiBusy(null);
+    }
+  };
+
   return (
     <main
       data-selecting={selection ? "true" : "false"}
@@ -431,6 +522,35 @@ export function EditorScreen({ note }: { note: Note }) {
                 .join("")}
             </span>
           ) : null}
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { key: "title", label: "AI title", icon: Sparkles, run: runAiTitle },
+                { key: "category", label: "AI category", icon: Tag, run: runAiCategory },
+              ] as const
+            ).map((action) => (
+              <button
+                key={action.key}
+                type="button"
+                onClick={() => void action.run()}
+                disabled={aiBusy !== null}
+                aria-label={`AI: ${action.key === "title" ? "suggest title" : "suggest category"}`}
+                className="flex items-center gap-1.5 rounded-full border border-ink/10 bg-white/40 px-3 py-1.5 text-[11px] font-medium text-ink-soft transition active:scale-95 disabled:opacity-50"
+              >
+                {aiBusy === action.key ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <action.icon size={13} />
+                )}
+                {action.label}
+              </button>
+            ))}
+            {aiNotice ? (
+              <span role="status" className="text-[11px] text-ink-soft">
+                {aiNotice}
+              </span>
+            ) : null}
+          </div>
         </div>
 
         <div className="mt-4 flex flex-col">

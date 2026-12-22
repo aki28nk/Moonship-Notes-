@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { ActionDock } from "@/components/dashboard/action-dock";
 import { CreateNoteSheet } from "@/components/dashboard/create-note-sheet";
@@ -35,6 +35,22 @@ export default function DashboardPage() {
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+
+  // Swipe right-to-left anywhere on the dashboard opens the menu (#51).
+  const onTouchStart = (event: React.TouchEvent) => {
+    const touch = event.touches[0];
+    touchStart.current = { x: touch.clientX, y: touch.clientY };
+  };
+  const onTouchEnd = (event: React.TouchEvent) => {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (dx < -60 && Math.abs(dy) < 60 && Math.abs(dx) > Math.abs(dy) * 1.5) setMenuOpen(true);
+  };
 
   // First run: show the intro once. The flag is local to the device.
   useEffect(() => {
@@ -56,7 +72,11 @@ export default function DashboardPage() {
   const visible = searching ? searchNotes(query) : notesForFilter(activeFilter);
 
   return (
-    <main className="dot-grid relative mx-auto min-h-dvh w-full max-w-3xl">
+    <main
+      className="dot-grid relative mx-auto min-h-dvh w-full max-w-3xl"
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+    >
       <DashboardHeader onOpenMenu={() => setMenuOpen(true)} />
 
       <div className="px-5 pt-1">
@@ -133,10 +153,6 @@ export default function DashboardPage() {
         onManageCategories={() => {
           setMenuOpen(false);
           setCategoriesOpen(true);
-        }}
-        onShowIntro={() => {
-          setMenuOpen(false);
-          router.push("/welcome");
         }}
       />
 

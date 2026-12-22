@@ -43,9 +43,13 @@ export async function startNativeSpeech({ onText, onError }: SpeechHandlers): Pr
     if (text) onText(text, false);
   });
 
+  // Follow the device locale so Hindi (or any other language) transcribes with
+  // the right model instead of being forced through English.
+  const language = (typeof navigator !== "undefined" && navigator.language) || "en-US";
+
   // With partialResults the start() promise resolves right away and the final
   // utterance arrives through it once the recognizer settles.
-  void SpeechRecognition.start({ language: "en-US", partialResults: true, popup: false })
+  void SpeechRecognition.start({ language, partialResults: true, popup: false })
     .then((result) => {
       const text = result.matches?.[0];
       if (text) onText(text, true);

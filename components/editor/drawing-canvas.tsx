@@ -34,6 +34,7 @@ interface DrawingCanvasProps {
 
 export function DrawingCanvas({ strokes, onChange, className }: DrawingCanvasProps) {
   const svgRef = useRef<SVGSVGElement>(null);
+  const pointsRef = useRef<StrokePoint[]>([]);
   const [color, setColor] = useState(COLORS[0]);
   const [width, setWidth] = useState(2.5);
   const [current, setCurrent] = useState<StrokePoint[]>([]);
@@ -51,28 +52,29 @@ export function DrawingCanvas({ strokes, onChange, className }: DrawingCanvasPro
   const start = (event: React.PointerEvent<SVGSVGElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
     drawingRef.current = true;
-    setCurrent([toPoint(event)]);
+    pointsRef.current = [toPoint(event)];
+    setCurrent(pointsRef.current);
   };
 
   const move = (event: React.PointerEvent<SVGSVGElement>) => {
     if (!drawingRef.current) return;
     const point = toPoint(event);
-    setCurrent((prev) => {
-      const last = prev[prev.length - 1];
-      if (last && Math.hypot(point.x - last.x, point.y - last.y) < 2) return prev;
-      return [...prev, point];
-    });
+    const previous = pointsRef.current;
+    const last = previous[previous.length - 1];
+    if (last && Math.hypot(point.x - last.x, point.y - last.y) < 2) return;
+    pointsRef.current = [...previous, point];
+    setCurrent(pointsRef.current);
   };
 
   const end = () => {
     if (!drawingRef.current) return;
     drawingRef.current = false;
-    setCurrent((points) => {
-      if (points.length > 1) {
-        onChange([...strokes, { id: uid("stroke"), color, width, points }]);
-      }
-      return [];
-    });
+    const points = pointsRef.current;
+    pointsRef.current = [];
+    setCurrent([]);
+    if (points.length > 1) {
+      onChange([...strokes, { id: uid("stroke"), color, width, points }]);
+    }
   };
 
   return (
