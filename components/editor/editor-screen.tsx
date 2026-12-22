@@ -425,9 +425,12 @@ export function EditorScreen({ note }: { note: Note }) {
       className="min-h-dvh bg-card-cream text-ink md:py-6"
     >
       <div
+        data-ruled={ruled ? "true" : undefined}
         className="relative mx-auto flex min-h-dvh w-full max-w-3xl flex-col rounded-none bg-card-cream px-5 pb-44 pt-4 md:min-h-[calc(100dvh-3rem)] md:rounded-sheet md:border md:border-ink/10 md:px-8 md:pb-48"
         style={{
           backgroundColor: note.color_theme,
+          // Selection box takes the note page colour (#36).
+          ["--selection-bg" as string]: `color-mix(in srgb, ${note.color_theme} 86%, #1a1a1a)`,
           // Ruled paper: one line per body line box (16px * 1.55 ≈ 25px).
           ...(ruled
             ? {

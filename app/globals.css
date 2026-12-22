@@ -59,8 +59,13 @@ body {
 }
 
 ::selection {
-  background: rgba(253, 224, 71, 0.55);
+  background: var(--selection-bg, rgba(253, 224, 71, 0.55));
   color: #1a1a1a;
+}
+
+/* Ruled mode: every body line is exactly one ruling tall (#2). */
+[data-ruled="true"] [data-editable] {
+  line-height: 25px !important;
 }
 
 /* Horizontal pill rails scroll with no visible scrollbar */
