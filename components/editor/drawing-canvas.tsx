@@ -344,7 +344,7 @@ export function DrawingCanvas({ strokes, onChange, className, themeColor = "#F5E
           </button>
           {sizeOpen ? (
             <div
-              className="absolute bottom-8 left-1/2 z-20 w-60 -translate-x-1/2 rounded-2xl border border-ink/15 p-3 shadow-card backdrop-blur-md"
+              className="pop-in absolute bottom-8 left-1/2 z-20 w-60 -translate-x-1/2 rounded-2xl border border-ink/15 p-3 shadow-card backdrop-blur-md"
               style={{ backgroundColor: `color-mix(in srgb, ${themeColor} 78%, white)` }}
             >
               <div className="flex items-baseline justify-between text-[10px] font-semibold uppercase tracking-[0.09em] text-ink-soft">

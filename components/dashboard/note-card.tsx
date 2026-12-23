@@ -69,7 +69,7 @@ export function NoteCard({ note }: { note: Note }) {
       }}
       style={{ backgroundColor: note.color_theme }}
       className={cn(
-        "group relative flex min-h-[172px] cursor-pointer flex-col overflow-hidden rounded-card p-4 text-ink shadow-card",
+        "note-lift group relative flex min-h-[172px] cursor-pointer flex-col overflow-hidden rounded-card p-4 text-ink shadow-card",
         "transition-transform duration-200 active:scale-[0.985] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
       )}
     >

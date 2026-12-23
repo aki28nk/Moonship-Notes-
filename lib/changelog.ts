@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.3.1",
+    date: "2026-12-23",
+    items: [
+      "Haptic feedback on more actions: sharing, exports, drafts, categories, collections, page turns",
+      "Animation polish: staggered block entrances when pages slide, popping palettes, lifting note cards",
+    ],
+  },
+  {
     version: "1.3.0",
     date: "2026-12-22",
     items: [

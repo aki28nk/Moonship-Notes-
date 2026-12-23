@@ -400,3 +400,60 @@ header {
 [data-page-theme] .editor-toolbar {
   background: color-mix(in srgb, var(--page-theme) 45%, #121212);
 }
+
+/* #23: frame-by-frame pass - blocks enter with a small stagger when a page
+   appears, popovers pop, cards lift on hover. */
+@keyframes block-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.page-slide-next .blurable,
+.page-slide-prev .blurable {
+  animation: block-in 0.3s both;
+}
+.page-slide-next .blurable:nth-child(2),
+.page-slide-prev .blurable:nth-child(2) {
+  animation-delay: 0.04s;
+}
+.page-slide-next .blurable:nth-child(3),
+.page-slide-prev .blurable:nth-child(3) {
+  animation-delay: 0.08s;
+}
+.page-slide-next .blurable:nth-child(4),
+.page-slide-prev .blurable:nth-child(4) {
+  animation-delay: 0.12s;
+}
+.page-slide-next .blurable:nth-child(5),
+.page-slide-prev .blurable:nth-child(5) {
+  animation-delay: 0.16s;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+.pop-in {
+  animation: pop-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top right;
+}
+
+.note-lift {
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+@media (hover: hover) {
+  .note-lift:hover {
+    transform: translateY(-2px);
+  }
+}

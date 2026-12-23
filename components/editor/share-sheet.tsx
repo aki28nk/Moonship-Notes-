@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, FileDown, Images, Link2, Loader2, UserPlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { exportNotePageImages, exportNoteToPdf, zipFiles } from "@/lib/export";
+import { commitHaptic, tapHaptic } from "@/lib/native/haptics";
 import { shareBlob } from "@/lib/native/native-file";
 import { useNotes } from "@/lib/store";
 import type { ShareLink } from "@/lib/repository";
@@ -46,6 +47,7 @@ export function ShareSheet({ open, onClose, note }: ShareSheetProps) {
     : "";
 
   const invite = async () => {
+    void commitHaptic();
     const trimmed = email.trim().toLowerCase();
     if (!trimmed.includes("@")) return;
     setBusy("invite");
@@ -61,6 +63,7 @@ export function ShareSheet({ open, onClose, note }: ShareSheetProps) {
   };
 
   const makeLink = async (nextRole: CollaboratorRole = linkRole) => {
+    void tapHaptic();
     setBusy("link");
     setError(null);
     try {
@@ -79,6 +82,7 @@ export function ShareSheet({ open, onClose, note }: ShareSheetProps) {
 
   const copyLink = async () => {
     if (!shareLink) return;
+    void tapHaptic();
     try {
       await navigator.clipboard.writeText(shareLink);
       setCopied(true);
@@ -97,6 +101,7 @@ export function ShareSheet({ open, onClose, note }: ShareSheetProps) {
 
   const exportPdf = async () => {
     if (exporting) return;
+    void commitHaptic();
     setExporting("pdf");
     setExportNotice(null);
     setError(null);
@@ -113,6 +118,7 @@ export function ShareSheet({ open, onClose, note }: ShareSheetProps) {
 
   const exportPages = async () => {
     if (exporting) return;
+    void commitHaptic();
     setExporting("pages");
     setExportNotice(null);
     setError(null);

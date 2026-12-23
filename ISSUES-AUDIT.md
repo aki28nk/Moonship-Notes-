@@ -22,14 +22,14 @@ Legend: ✅ done in code · 🟡 partial · ⬜ not done
 | 13 | Logo: moon crater surface with "m" | ✅ | new `public/icon.svg`, Android vector + all mipmap PNGs |
 | 14 | Full settings: profile, theme, dark/light | ✅ | Appearance switch (dark/light) in the menu, persisted |
 | 15 | Android back handling | ✅ | `components/native/android-back.tsx` |
-| 16 | Haptic feedback on everything | 🟡 | menu rows, filter tabs, dock, page flips, editor actions; not every control |
+| 16 | Haptic feedback on everything | 🟡 | menu rows, filter tabs, dock, page flips, share/export, drafts, categories, collections, editor actions; a handful of minor controls remain |
 | 17 | Haptic on/off setting | ✅ | menu toggle |
 | 18 | Long photo not auto-cropped | ✅ | `object-contain` in block-view |
 | 19 | Image slideshow | ✅ | `image-tools.tsx` slideshow (arrows, dots, autoplay) |
 | 20 | Crop image in app | ✅ | crop dialog with handles, canvas crop |
 | 21 | More note background colours | ✅ | 14 colours + colour wheel |
 | 22 | Delete animation (Thanos snap) | ✅ | `snap-delete.tsx` |
-| 23 | Frame-by-frame animation for animatable elements | 🟡 | page slides, chat list, equalizer, palette, snap delete; not a systematic pass |
+| 23 | Frame-by-frame animation for animatable elements | ✅ | page slides + staggered block entrances, chat list, equalizer, pop-in palettes/size picker, card lifts, snap delete, sheet springs (v1.3.1) |
 | 24 | Smoother, optimised aesthetic pass | 🟡 | ongoing |
 | 25 | Voice live transcript, equalizer, home AI voice animation | ✅ | live mic-level equalizer + animated dock |
 | 26 | Auto-update / update page | ✅ | in-app updater (v1.2.2) + What's new |

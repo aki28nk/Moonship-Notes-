@@ -4,6 +4,7 @@ import { History, RotateCcw, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { loadDrafts, removeDraft, type DraftSnapshot } from "@/lib/drafts";
+import { commitHaptic, tapHaptic } from "@/lib/native/haptics";
 import type { Block } from "@/lib/types";
 
 interface DraftsSheetProps {
@@ -91,6 +92,7 @@ export function DraftsSheet({ open, noteId, onClose, onRestore }: DraftsSheetPro
                         type="button"
                         aria-label="Restore draft"
                         onClick={() => {
+                          void commitHaptic();
                           onRestore({ title: draft.title, content: draft.content });
                           onClose();
                         }}
@@ -101,7 +103,10 @@ export function DraftsSheet({ open, noteId, onClose, onRestore }: DraftsSheetPro
                       <button
                         type="button"
                         aria-label="Delete draft"
-                        onClick={() => setDrafts(removeDraft(noteId, draft.id))}
+                        onClick={() => {
+                          void tapHaptic();
+                          setDrafts(removeDraft(noteId, draft.id));
+                        }}
                         className="grid size-7 place-items-center rounded-full text-ink-soft transition hover:bg-black/5 hover:text-[#B3261E]"
                       >
                         <Trash2 size={13} />

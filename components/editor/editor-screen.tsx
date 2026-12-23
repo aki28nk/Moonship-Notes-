@@ -565,7 +565,7 @@ export function EditorScreen({ note }: { note: Note }) {
                 <Palette size={18} />
               </button>
               {paletteOpen ? (
-                <div className="absolute right-0 top-12 z-30 w-52 rounded-2xl border border-ink/10 glass-panel p-3 shadow-card">
+                <div className="pop-in absolute right-0 top-12 z-30 w-52 rounded-2xl border border-ink/10 glass-panel p-3 shadow-card">
                   <div className="flex flex-wrap gap-2">
                     {NOTE_COLORS.map((color) => (
                       <button

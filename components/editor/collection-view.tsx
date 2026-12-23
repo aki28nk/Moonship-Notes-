@@ -8,6 +8,7 @@ import { NoteCard } from "@/components/dashboard/note-card";
 import { NOTE_COLORS } from "@/lib/note-colors";
 import { ColorWheel } from "@/components/ui/color-wheel";
 import { useNotes } from "@/lib/store";
+import { commitHaptic } from "@/lib/native/haptics";
 import type { Note } from "@/lib/types";
 
 export function CollectionView({ note }: { note: Note }) {
@@ -90,7 +91,7 @@ export function CollectionView({ note }: { note: Note }) {
                 <Palette size={18} />
               </button>
               {paletteOpen ? (
-                <div className="absolute right-0 top-12 z-30 w-52 rounded-2xl border border-ink/10 bg-white/85 p-3 shadow-card backdrop-blur">
+                <div className="pop-in absolute right-0 top-12 z-30 w-52 rounded-2xl border border-ink/10 bg-white/85 p-3 shadow-card backdrop-blur">
                   <div className="flex flex-wrap gap-2">
                     {NOTE_COLORS.map((color) => (
                       <button
@@ -131,6 +132,7 @@ export function CollectionView({ note }: { note: Note }) {
             <button
               type="button"
               onClick={() => {
+                void commitHaptic();
                 const created = createNote({
                   parentCollectionId: note.id,
                   categoryId: note.category_id,

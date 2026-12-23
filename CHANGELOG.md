@@ -2,6 +2,10 @@
 
 All notable changes to Moonship Notes.
 
+## 1.3.1 - 2026-12-23
+- Haptics on more actions: sharing, exports, drafts, categories, collections, page turns
+- Animation polish (#23): staggered block entrances on page slides, pop-in palettes and size picker, lifting note cards on hover
+
 ## 1.3.0 - 2026-12-22
 - Real accounts: "Continue with Google" (Gmail) and email sign-in backed by Supabase; the Android app returns from the browser through a deep link
 - Pages in notes (#47, #48): insert page breaks, slide between pages, page-flip sound

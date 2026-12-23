@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Plus, Sparkles, Tags, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useNotes } from "@/lib/store";
+import { commitHaptic, tapHaptic } from "@/lib/native/haptics";
 
 interface ManageCategoriesProps {
   open: boolean;
@@ -26,6 +27,7 @@ export function ManageCategories({ open, onClose }: ManageCategoriesProps) {
   const [emoji, setEmoji] = useState("📝");
 
   const submit = () => {
+    void commitHaptic();
     const trimmed = name.trim();
     if (!trimmed) return;
     createCategory(trimmed, emoji);
@@ -103,7 +105,10 @@ export function ManageCategories({ open, onClose }: ManageCategoriesProps) {
                     </div>
                     <button
                       type="button"
-                      onClick={() => deleteCategory(category.id)}
+                      onClick={() => {
+                        void commitHaptic();
+                        deleteCategory(category.id);
+                      }}
                       aria-label={`Delete ${category.name}`}
                       className="grid size-9 place-items-center rounded-full text-muted transition hover:bg-white/10 hover:text-[#F87171] active:scale-90"
                     >
@@ -156,7 +161,10 @@ export function ManageCategories({ open, onClose }: ManageCategoriesProps) {
                         <button
                           key={choice}
                           type="button"
-                          onClick={() => setEmoji(choice)}
+                          onClick={() => {
+                          void tapHaptic();
+                          setEmoji(choice);
+                        }}
                           aria-pressed={emoji === choice}
                           className={
                             emoji === choice

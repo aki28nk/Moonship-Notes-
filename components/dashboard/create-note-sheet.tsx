@@ -1,5 +1,7 @@
 "use client";
 
+import { commitHaptic, tapHaptic } from "@/lib/native/haptics";
+
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, FileText, FolderOpen, Image as ImageIcon, ListChecks, Mic, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -146,7 +148,10 @@ export function CreateNoteSheet({ open, onClose }: CreateNoteSheetProps) {
 
             <button
               type="button"
-              onClick={create}
+              onClick={() => {
+                void commitHaptic();
+                create();
+              }}
               className="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-white py-3 text-[14px] font-semibold text-black transition active:scale-[0.99]"
             >
               <Check size={16} strokeWidth={3} /> Create note
