@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.5.0",
+    date: "2026-12-23",
+    items: [
+      "Guest mode: use the app without an account - notes stay on this device",
+      "Google sign-in is no longer a dead end: connect your Supabase project right in the menu, no rebuild needed",
+    ],
+  },
+  {
     version: "1.4.0",
     date: "2026-12-23",
     items: [

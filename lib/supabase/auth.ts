@@ -159,7 +159,7 @@ export const NATIVE_OAUTH_CALLBACK = "com.moonship.notes://login-callback";
  */
 export async function signInWithGoogle(): Promise<void> {
   const client = getAuthClient();
-  if (!client) throw new Error("Cloud sign-in is not set up yet: add the Supabase URL and anon key.");
+  if (!client) throw new Error("Google sign-in needs the Supabase connection - connect it in the menu first.");
   const native = Capacitor.isNativePlatform();
   const redirectTo = native ? NATIVE_OAUTH_CALLBACK : `${window.location.origin}/auth/callback`;
   const { data, error } = await client.auth.signInWithOAuth({

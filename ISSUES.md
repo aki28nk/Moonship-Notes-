@@ -68,3 +68,5 @@ Everything targets `notes-app` (the APK source). No demo data; features stay.
 
 ## Needs from the user
 - AI provider key (for real voice transcription/summaries) - Supabase secrets.
+  - v1.4.0: AI now also runs directly in the APK with a Gemini key from the CI secret `GEMINI_API_KEY`.
+- Google sign-in: one-time OAuth setup in the user's Google account + Supabase keys (see ISSUES-AUDIT.md). On-device accounts work without it.

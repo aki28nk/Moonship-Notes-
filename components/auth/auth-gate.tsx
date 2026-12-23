@@ -48,7 +48,7 @@ function Shell({ children }: { children: ReactNode }) {
 }
 
 function AuthScreen() {
-  const { signIn, signUp } = useNotes();
+  const { signIn, signUp, continueAsGuest } = useNotes();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -184,6 +184,13 @@ function AuthScreen() {
         className="mx-auto mt-4 block text-[13px] font-medium text-chalk-muted underline-offset-4 hover:underline"
       >
         {mode === "signin" ? "New here? Create an account" : "Already have an account? Sign in"}
+      </button>
+      <button
+        type="button"
+        onClick={continueAsGuest}
+        className="mx-auto mt-3 block text-[12px] font-medium text-chalk-muted/70 underline-offset-4 transition hover:text-chalk hover:underline"
+      >
+        Continue as guest - no account, notes stay on this device
       </button>
     </Shell>
   );

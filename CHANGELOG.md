@@ -2,6 +2,10 @@
 
 All notable changes to Moonship Notes.
 
+## 1.5.0 - 2026-12-23
+- Guest mode: continue without an account; notes stay on the device
+- Supabase connection can be entered in the menu (URL + anon key saved on the device), so Google sign-in can be enabled without rebuilding the app; a Disconnect button removes it again
+
 ## 1.4.0 - 2026-12-23
 - AI inside the APK: direct Gemini calls for title, summary, category, re-sort and voice transcription (no API server needed)
 - Real on-device accounts: email + password (PBKDF2 hashed), profile, per-account notes, sign out and switch

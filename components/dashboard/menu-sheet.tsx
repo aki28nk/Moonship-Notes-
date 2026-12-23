@@ -24,7 +24,12 @@ import {
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { addContact, loadContacts, removeContact, type Contact } from "@/lib/contacts";
 import { findProfileByUsername, signInWithGoogle } from "@/lib/supabase/auth";
-import { isSupabaseConfigured } from "@/lib/supabase/client";
+import {
+  isSupabaseConfigured,
+  setSupabaseRuntimeConfig,
+  supabaseConfigSource,
+  supabaseRuntimeConfig,
+} from "@/lib/supabase/client";
 import { changelog } from "@/lib/changelog";
 import { requestUpdateCheck } from "@/lib/native/app-update";
 import { applyTheme, getTheme, type AppTheme } from "@/lib/theme";
@@ -112,6 +117,10 @@ export function MenuSheet({
   const [hapticsOn, setHapticsOn] = useState(true);
   const [theme, setTheme] = useState<AppTheme>("dark");
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [supabaseUrlInput, setSupabaseUrlInput] = useState("");
+  const [supabaseKeyInput, setSupabaseKeyInput] = useState("");
+  const [supabaseConnected, setSupabaseConnected] = useState(false);
+  const [supabaseSource, setSupabaseSource] = useState<"build" | "device" | "none">("none");
   const [localAvatar, setLocalAvatar] = useState<string | null>(null);
   const avatarInput = useRef<HTMLInputElement>(null);
 
@@ -125,6 +134,11 @@ export function MenuSheet({
     }
     setHapticsOn(hapticsEnabled());
     setTheme(getTheme());
+    setSupabaseConnected(isSupabaseConfigured());
+    setSupabaseSource(supabaseConfigSource());
+    const runtime = supabaseRuntimeConfig();
+    setSupabaseUrlInput(runtime.url);
+    setSupabaseKeyInput(runtime.anonKey);
     setContacts(loadContacts());
     setLocalAvatar(loadLocalAvatar());
   }, [open]);
@@ -447,6 +461,91 @@ export function MenuSheet({
                   <p role="status" className="mt-2 px-1 text-[11px] leading-relaxed text-card-solar">
                     {authNotice}
                   </p>
+                ) : null}
+                {syncMode !== "cloud" ? (
+                  <div className="mt-3 rounded-2xl border border-hairline bg-surface p-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                      Google sign-in server
+                    </p>
+                    {supabaseConnected ? (
+                      <div className="mt-1.5">
+                        <p className="text-[11px] leading-relaxed text-card-sage">
+                          Connected{supabaseSource === "device" ? " (saved on this device)" : ""} - Google sign-in can
+                          use it.
+                        </p>
+                        <div className="mt-2 flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => window.location.reload()}
+                            className="rounded-full bg-white px-3 py-1.5 text-[11px] font-bold text-black transition active:scale-95"
+                          >
+                            Reload to apply
+                          </button>
+                          {supabaseSource === "device" ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSupabaseRuntimeConfig("", "");
+                                setSupabaseConnected(isSupabaseConfigured());
+                                setSupabaseSource(supabaseConfigSource());
+                                setSupabaseUrlInput("");
+                                setSupabaseKeyInput("");
+                                setAuthNotice("Disconnected. Reload to go back to on-device accounts.");
+                              }}
+                              className="rounded-full border border-hairline px-3 py-1.5 text-[11px] font-semibold text-muted transition hover:text-chalk active:scale-95"
+                            >
+                              Disconnect
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    ) : (
+                      <form
+                        className="mt-1.5 flex flex-col gap-1.5"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          setSupabaseRuntimeConfig(supabaseUrlInput, supabaseKeyInput);
+                          const nowConnected = isSupabaseConfigured();
+                          setSupabaseConnected(nowConnected);
+                          setSupabaseSource(supabaseConfigSource());
+                          setAuthNotice(
+                            nowConnected
+                              ? "Saved. Reload the app, then Continue with Google works."
+                              : "Paste both the project URL and the anon key.",
+                          );
+                        }}
+                      >
+                        <input
+                          value={supabaseUrlInput}
+                          onChange={(event) => setSupabaseUrlInput(event.target.value)}
+                          placeholder="https://your-project.supabase.co"
+                          aria-label="Supabase project URL"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          className="rounded-full border border-hairline bg-canvas px-3 py-2 text-[12px] text-chalk outline-none placeholder:text-muted/70 focus:border-white/40"
+                        />
+                        <input
+                          value={supabaseKeyInput}
+                          onChange={(event) => setSupabaseKeyInput(event.target.value)}
+                          placeholder="anon public key"
+                          aria-label="Supabase anon key"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          className="rounded-full border border-hairline bg-canvas px-3 py-2 text-[12px] text-chalk outline-none placeholder:text-muted/70 focus:border-white/40"
+                        />
+                        <button
+                          type="submit"
+                          className="rounded-full bg-white px-3 py-1.5 text-[11px] font-bold text-black transition active:scale-95"
+                        >
+                          Connect
+                        </button>
+                        <p className="text-[10px] leading-relaxed text-muted">
+                          From your Supabase project: Settings - API. Enable the Google provider to sign in with
+                          Gmail.
+                        </p>
+                      </form>
+                    )}
+                  </div>
                 ) : null}
                 <div className="mt-4 flex flex-col gap-2">
                   <div

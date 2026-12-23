@@ -58,6 +58,8 @@ const VIEW_MODE_KEY = "moonship:view-mode";
 
 /** On-device snapshot: the APK has no API server, so local mode must survive reloads. */
 const LOCAL_SNAPSHOT_KEY = "moonship:local-snapshot-v1";
+/** Guest mode: use the app without an account (on-device only). */
+const GUEST_KEY = "moonship:guest-v1";
 
 interface LocalSnapshot {
   notes: Note[];
@@ -122,6 +124,8 @@ interface NotesContextValue {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<boolean>;
   signOut: () => Promise<void>;
+  /** Uses the app without an account, keeping notes on this device. */
+  continueAsGuest: () => void;
   saveProfile: (input: { full_name: string; username: string; avatar_url: string | null }) => Promise<void>;
   refreshCollaborators: (noteId: string) => Promise<void>;
   inviteCollaborator: (noteId: string, email: string, role?: CollaboratorRole) => Promise<void>;
@@ -326,9 +330,19 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         if (!account) {
           setLocalAccount(null);
           setProfile(EMPTY_PROFILE);
+          setSyncMode("local");
+          let guest = false;
+          try {
+            guest = window.localStorage.getItem(GUEST_KEY) === "1";
+          } catch {
+            // storage disabled: no guest session
+          }
+          if (guest) {
+            setAuthStatus("local");
+            return;
+          }
           setNotes([]);
           setCategories([]);
-          setSyncMode("local");
           setAuthStatus("signed-out");
           return;
         }
@@ -530,6 +544,18 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     setNotes((prev) => prev.filter((note) => note.id !== noteId && note.parent_collection_id !== noteId));
   }, []);
 
+  const continueAsGuest = useCallback(() => {
+    try {
+      window.localStorage.setItem(GUEST_KEY, "1");
+    } catch {
+      // Session-only guest mode then.
+    }
+    setLocalAccount(null);
+    setProfile(EMPTY_PROFILE);
+    setSyncMode("local");
+    setAuthStatus("local");
+  }, []);
+
   const signIn = useCallback(
     async (email: string, password: string) => {
       if (isSupabaseConfigured()) await supabaseSignIn(email, password);
@@ -562,7 +588,14 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     if (isSupabaseConfigured()) await supabaseSignOut();
     else if (serverAvailable.current) await signOutOfSupabase();
-    else signOutLocal();
+    else {
+      signOutLocal();
+      try {
+        window.localStorage.removeItem(GUEST_KEY);
+      } catch {
+        // ignore
+      }
+    }
     setLocalAccount(null);
     remoteRef.current = null;
     lastSyncedNotes.current.clear();
@@ -977,6 +1010,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       signIn,
       signUp,
       signOut,
+      continueAsGuest,
       saveProfile,
       refreshCollaborators,
       inviteCollaborator,
@@ -1023,6 +1057,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       signIn,
       signUp,
       signOut,
+      continueAsGuest,
       saveProfile,
       refreshCollaborators,
       inviteCollaborator,
