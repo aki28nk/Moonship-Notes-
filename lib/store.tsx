@@ -25,6 +25,15 @@ import {
   signUpWithEmail as supabaseSignUp,
 } from "./supabase/auth";
 import { getSupabaseClient, isSupabaseConfigured } from "./supabase/client";
+import { directAiConfigured, runGeminiDirect } from "./ai-direct";
+import {
+  currentLocalAccount,
+  signInLocal,
+  signOutLocal,
+  signUpLocal,
+  updateLocalAccount,
+  type LocalAccount,
+} from "./local-accounts";
 import { createNotesRepository } from "./supabase/notes-repository";
 import {
   NoteConflictError,
@@ -194,6 +203,10 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const [authStatus, setAuthStatus] = useState<AuthStatus>("loading");
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [syncMode, setSyncMode] = useState<"local" | "cloud">("local");
+  /** On-device account when there is no API server and no Supabase. */
+  const [localAccount, setLocalAccount] = useState<LocalAccount | null>(null);
+  const [loadedSnapshotKey, setLoadedSnapshotKey] = useState<string | null>(null);
+  const serverAvailable = useRef(false);
   const remoteRef = useRef<{ repository: NotesRepository } | null>(null);
   const lastSyncedNotes = useRef<Map<string, Note>>(new Map());
   const lastSyncedCategories = useRef<Map<string, Category>>(new Map());
@@ -217,26 +230,46 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   }, [viewMode]);
 
   // Local-first: hydrate the on-device snapshot before the session loads, and
-  // keep writing it so the APK (no API server) survives reloads.
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(LOCAL_SNAPSHOT_KEY);
-      if (!raw) return;
-      const stored = JSON.parse(raw) as Partial<LocalSnapshot>;
-      if (Array.isArray(stored.notes)) setNotes(stored.notes);
-      if (Array.isArray(stored.categories)) setCategories(stored.categories);
-    } catch {
-      /* corrupted snapshot: start empty */
-    }
-  }, []);
+  // keep writing it so the APK (no API server) survives reloads. With an
+  // on-device account the snapshot is scoped to that account.
+  const snapshotKey = localAccount ? `${LOCAL_SNAPSHOT_KEY}:${localAccount.id}` : LOCAL_SNAPSHOT_KEY;
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(LOCAL_SNAPSHOT_KEY, JSON.stringify({ notes, categories }));
+      let raw = window.localStorage.getItem(snapshotKey);
+      if (!raw && localAccount) {
+        // First sign-in on this device keeps the notes from before accounts existed.
+        const legacy = window.localStorage.getItem(LOCAL_SNAPSHOT_KEY);
+        if (legacy) {
+          window.localStorage.setItem(snapshotKey, legacy);
+          raw = legacy;
+        }
+      }
+      if (raw) {
+        const stored = JSON.parse(raw) as Partial<LocalSnapshot>;
+        if (Array.isArray(stored.notes)) setNotes(stored.notes);
+        if (Array.isArray(stored.categories)) setCategories(stored.categories);
+      } else if (localAccount) {
+        setNotes([]);
+        setCategories([]);
+      }
+    } catch {
+      /* corrupted snapshot: start empty */
+    } finally {
+      setLoadedSnapshotKey(snapshotKey);
+    }
+  }, [snapshotKey, localAccount]);
+
+  useEffect(() => {
+    // Never overwrite a snapshot before it was read, or while signed out.
+    if (loadedSnapshotKey !== snapshotKey) return;
+    if (authStatus === "signed-out" || authStatus === "loading") return;
+    try {
+      window.localStorage.setItem(snapshotKey, JSON.stringify({ notes, categories }));
     } catch {
       /* storage full or disabled */
     }
-  }, [notes, categories]);
+  }, [notes, categories, snapshotKey, loadedSnapshotKey, authStatus]);
 
   /** Load (or reload) the signed-in session and everything it can see. */
   const bootstrap = useCallback(async () => {
@@ -280,13 +313,36 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     let nextProfile: Profile | null = null;
     try {
       nextProfile = await currentProfile();
+      serverAvailable.current = true;
     } catch (error) {
-      // Static APK shell: no API server. Run local-first instead of dead-ending
-      // on the sign-in screen.
-      if ((error instanceof ApiError && error.status === 0) || error instanceof TypeError) {
-        setProfile(EMPTY_PROFILE);
+      // Static APK shell: no API server. Real on-device accounts take over.
+      // 0 = no server, 404 = the API routes are not in this build (static shell).
+      if (
+        (error instanceof ApiError && (error.status === 0 || error.status === 404)) ||
+        error instanceof TypeError
+      ) {
+        serverAvailable.current = false;
+        const account = currentLocalAccount();
+        if (!account) {
+          setLocalAccount(null);
+          setProfile(EMPTY_PROFILE);
+          setNotes([]);
+          setCategories([]);
+          setSyncMode("local");
+          setAuthStatus("signed-out");
+          return;
+        }
+        setLocalAccount(account);
+        setProfile({
+          id: account.id,
+          email: account.email,
+          full_name: account.fullName,
+          username: account.username,
+          avatar_url: account.avatarUrl,
+          created_at: account.createdAt,
+        });
         setSyncMode("local");
-        setAuthStatus("local");
+        setAuthStatus(account.username ? "ready" : "onboarding");
         return;
       }
       throw error;
@@ -477,7 +533,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (email: string, password: string) => {
       if (isSupabaseConfigured()) await supabaseSignIn(email, password);
-      else await signInWithEmail(email, password);
+      else if (serverAvailable.current) await signInWithEmail(email, password);
+      else await signInLocal(email, password);
       await bootstrap();
     },
     [bootstrap],
@@ -485,18 +542,28 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
   const signUp = useCallback(
     async (email: string, password: string) => {
-      const needsConfirmation = isSupabaseConfigured()
-        ? await supabaseSignUp(email, password)
-        : await signUpWithEmail(email, password);
+      if (isSupabaseConfigured()) {
+        const needsConfirmation = await supabaseSignUp(email, password);
+        await bootstrap();
+        return needsConfirmation;
+      }
+      if (serverAvailable.current) {
+        const needsConfirmation = await signUpWithEmail(email, password);
+        await bootstrap();
+        return needsConfirmation;
+      }
+      await signUpLocal(email, password);
       await bootstrap();
-      return needsConfirmation;
+      return false;
     },
     [bootstrap],
   );
 
   const signOut = useCallback(async () => {
     if (isSupabaseConfigured()) await supabaseSignOut();
-    else await signOutOfSupabase();
+    else if (serverAvailable.current) await signOutOfSupabase();
+    else signOutLocal();
+    setLocalAccount(null);
     remoteRef.current = null;
     lastSyncedNotes.current.clear();
     lastSyncedCategories.current.clear();
@@ -510,11 +577,27 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
   const saveProfile = useCallback(
     async (input: { full_name: string; username: string; avatar_url: string | null }) => {
+      if (localAccount) {
+        const saved = updateLocalAccount(localAccount.id, {
+          fullName: input.full_name,
+          username: input.username,
+          avatarUrl: input.avatar_url,
+        });
+        if (saved) setLocalAccount(saved);
+        setProfile({
+          ...profile,
+          full_name: input.full_name,
+          username: input.username,
+          avatar_url: input.avatar_url,
+        });
+        setAuthStatus("ready");
+        return;
+      }
       const saved = await saveProfileRemote(profile.id, input);
       setProfile(saved);
       setAuthStatus("ready");
     },
-    [profile.id],
+    [profile, localAccount],
   );
 
   const refreshCollaborators = useCallback(async (noteId: string) => {
@@ -813,8 +896,38 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
   const sortWithAI = useCallback(async (): Promise<number> => {
     if (!remoteRef.current) {
-      // Local mode has no server to call: file notes with a keyword heuristic
-      // against the category names so the action still does something honest.
+      // Local mode: with a Gemini key the AI actually files the notes...
+      if (directAiConfigured() && categories.length > 0) {
+        try {
+          const picked = new Map<string, string>();
+          const live = notes.filter((note) => !note.deleted_at).slice(0, 30);
+          for (const note of live) {
+            const result = await runGeminiDirect({
+              action: "categorize",
+              text: textOf(note),
+              categories: categories.map((category) => category.name),
+            });
+            const match = categories.find(
+              (category) => category.name.toLowerCase() === (result.category ?? "").toLowerCase(),
+            );
+            if (match && match.id !== note.category_id) picked.set(note.id, match.id);
+          }
+          if (picked.size > 0) {
+            setNotes((prev) =>
+              prev.map((note) =>
+                picked.has(note.id)
+                  ? { ...note, category_id: picked.get(note.id) as string, updated_at: nowIso() }
+                  : note,
+              ),
+            );
+          }
+          return picked.size;
+        } catch (error) {
+          console.warn("[ai] direct sort failed, using the keyword heuristic", error);
+        }
+      }
+      // ...and without one, file notes with a keyword heuristic against the
+      // category names so the action still does something honest.
       let changed = 0;
       setNotes((prev) =>
         prev.map((note) => {
@@ -853,7 +966,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     lastSyncedCategories.current = new Map(categoriesNow.map((category) => [category.id, category]));
     setCategories(categoriesNow);
     return result.updated;
-  }, [categories]);
+  }, [categories, notes]);
 
   const value = useMemo<NotesContextValue>(
     () => ({

@@ -61,4 +61,6 @@ Legend: ✅ done in code · 🟡 partial · ⬜ not done
 
 ## Accounts
 
-Real Gmail accounts need the Supabase project keys in the build (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`) and the Google provider enabled in Supabase with `com.moonship.notes://login-callback` as an allowed redirect URL. The code is complete: Google button, browser hand-off, deep-link return, code exchange and profile bootstrap.
+- **On-device accounts (v1.4.0, works everywhere):** email + password with PBKDF2 hashing, profile, per-account notes, sign out / switch. No external service needed.
+- **Google sign-in (code ready):** needs the Supabase project keys in the build (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`) and the Google provider enabled in Supabase with `com.moonship.notes://login-callback` as an allowed redirect URL. Google requires a one-time OAuth client in the user's Google account, which cannot be created from the app.
+- **AI in the APK:** direct Gemini calls with a build-time key (`GEMINI_API_KEY` in CI). The key is extractable from the APK - rotate it if it leaks.

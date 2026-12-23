@@ -1,5 +1,6 @@
 "use client";
 
+import { directAiConfigured, runGeminiDirect } from "./ai-direct";
 import { getSupabaseClient, isSupabaseConfigured } from "./supabase/client";
 
 /**
@@ -31,21 +32,28 @@ export class AiUnavailableError extends Error {
   }
 }
 
-/** AI needs a signed-in Supabase session; the local-only mode has no backend. */
+/**
+ * AI needs either a Supabase backend (edge function) or a build-time Gemini
+ * key for the direct calls the APK uses.
+ */
 export function aiConfigured(): boolean {
-  return isSupabaseConfigured();
+  return isSupabaseConfigured() || directAiConfigured();
 }
 
 export async function runAi(request: AiRequest): Promise<AiResult> {
   const client = getSupabaseClient();
-  if (!client) throw new AiUnavailableError();
-  const { data: sessionData } = await client.auth.getSession();
-  if (!sessionData.session) throw new AiUnavailableError("Sign in to use AI");
-
-  const { data, error } = await client.functions.invoke<AiResult>("ai", { body: request });
-  if (error) throw new Error(error.message || "AI request failed");
-  if (!data) throw new Error("AI returned no result");
-  return data;
+  if (client) {
+    const { data: sessionData } = await client.auth.getSession();
+    if (sessionData.session) {
+      const { data, error } = await client.functions.invoke<AiResult>("ai", { body: request });
+      if (error) throw new Error(error.message || "AI request failed");
+      if (!data) throw new Error("AI returned no result");
+      return data;
+    }
+  }
+  // No backend session (the APK): go straight to Gemini.
+  if (directAiConfigured()) return runGeminiDirect(request);
+  throw new AiUnavailableError();
 }
 
 export const summarizeNote = (text: string) => runAi({ action: "summarize", text });

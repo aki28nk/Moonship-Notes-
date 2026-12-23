@@ -52,6 +52,8 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          # In-app AI: direct Gemini calls from the APK (no API server there).
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           CAPACITOR_BUILD: "1"
         shell: bash
         run: |

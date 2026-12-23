@@ -31,6 +31,7 @@ export default function DashboardPage() {
     sortWithAI,
     saveProfile,
     syncMode,
+    signOut,
   } = useNotes();
   const [menuOpen, setMenuOpen] = useState(false);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
@@ -150,6 +151,7 @@ export default function DashboardPage() {
         categoryCount={categories.length}
         syncMode={syncMode}
         onSaveProfile={saveProfile}
+        onSignOut={signOut}
         onSortWithAI={() => {
           void sortWithAI()
             .then((changed) => {

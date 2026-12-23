@@ -2,6 +2,11 @@
 
 All notable changes to Moonship Notes.
 
+## 1.4.0 - 2026-12-23
+- AI inside the APK: direct Gemini calls for title, summary, category, re-sort and voice transcription (no API server needed)
+- Real on-device accounts: email + password (PBKDF2 hashed), profile, per-account notes, sign out and switch
+- First account keeps the notes from before accounts existed (one-time migration)
+
 ## 1.3.1 - 2026-12-23
 - Haptics on more actions: sharing, exports, drafts, categories, collections, page turns
 - Animation polish (#23): staggered block entrances on page slides, pop-in palettes and size picker, lifting note cards on hover

@@ -89,7 +89,7 @@ function AuthScreen() {
           Moonship Notes
         </h1>
         <p className="mt-1.5 text-[14px] text-chalk-muted">
-          {mode === "signin" ? "Sign in to keep your notes in sync." : "Create an account to start writing."}
+          {mode === "signin" ? "Sign in to open your notes." : "Create an account to start writing."}
         </p>
       </div>
 

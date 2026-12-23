@@ -7,6 +7,7 @@ import {
   ChevronRight,
   History,
   LayoutList,
+  LogOut,
   RefreshCw,
   RotateCcw,
   Moon,
@@ -44,6 +45,8 @@ interface MenuSheetProps {
   onSortWithAI: () => void;
   onToggleView: () => void;
   onManageCategories: () => void;
+  /** Ends the session (server, Supabase or the on-device account). */
+  onSignOut?: () => Promise<void>;
   /** Persists the profile (cloud) - absent in local-only mode. */
   onSaveProfile?: (input: {
     full_name: string;
@@ -91,6 +94,7 @@ export function MenuSheet({
   onToggleView,
   onManageCategories,
   onSaveProfile,
+  onSignOut,
 }: MenuSheetProps) {
   const [showProfile, setShowProfile] = useState(false);
   const [showPeople, setShowPeople] = useState(false);
@@ -507,6 +511,20 @@ export function MenuSheet({
                     <span className="flex-1 text-sm font-medium text-chalk">Check for updates</span>
                     <ChevronRight size={16} className="text-muted" />
                   </button>
+                  {onSignOut ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void tapHaptic();
+                        void onSignOut().then(() => onClose());
+                      }}
+                      className="flex w-full items-center gap-3 rounded-2xl border border-hairline bg-surface px-4 py-3 text-left transition active:scale-[0.99]"
+                    >
+                      <LogOut size={16} className="text-muted" />
+                      <span className="flex-1 text-sm font-medium text-chalk">Sign out</span>
+                      <ChevronRight size={16} className="text-muted" />
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ) : showPeople ? (

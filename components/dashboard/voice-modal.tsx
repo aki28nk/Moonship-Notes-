@@ -1,11 +1,12 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { AudioLines, Mic, Square, X } from "lucide-react";
+import { AudioLines, Loader2, Mic, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { suggestCategory, suggestTitle } from "@/lib/ai";
 import { tapHaptic } from "@/lib/native/haptics";
 import { startNativeSpeech, type SpeechSession } from "@/lib/native/speech";
+import { directAiConfigured, transcribeDirect } from "@/lib/ai-direct";
 import { useNotes } from "@/lib/store";
 import { Equalizer } from "@/components/ui/equalizer";
 import { clockTime } from "@/lib/utils";
@@ -173,10 +174,29 @@ export function VoiceModal({ open, onClose, onCreated }: VoiceModalProps) {
     }
   };
 
-  const finish = (asText?: string) => {
+  const [finishing, setFinishing] = useState(false);
+
+  const finish = async (asText?: string) => {
     void tapHaptic();
     stopRecording();
-    const text = (asText ?? `${transcript} ${interim}`).trim();
+    let text = (asText ?? `${transcript} ${interim}`).trim();
+    // No live transcript? Send the recording to Gemini for real transcription.
+    if (!text && directAiConfigured() && chunksRef.current.length > 0) {
+      setFinishing(true);
+      try {
+        // Give MediaRecorder a moment to flush its final chunk.
+        await new Promise((resolve) => window.setTimeout(resolve, 180));
+        const blob = new Blob(chunksRef.current, {
+          type: recorderRef.current?.mimeType || "audio/webm",
+        });
+        text = (await transcribeDirect(blob)).trim();
+        setTranscript(text);
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : "Could not transcribe the recording");
+      } finally {
+        setFinishing(false);
+      }
+    }
     const note = createNote({
       title: text ? `Voice memo · ${text.slice(0, 32)}` : `Voice memo · ${clockTime(seconds)}`,
       noteType: "voice",
@@ -267,7 +287,7 @@ export function VoiceModal({ open, onClose, onCreated }: VoiceModalProps) {
             <div className="flex flex-col items-center gap-3 py-4">
               <button
                 type="button"
-                onClick={recording ? () => finish() : startRecording}
+                onClick={recording ? () => void finish() : startRecording}
                 aria-label={recording ? "Stop recording" : "Start recording"}
                 className="relative grid size-24 place-items-center rounded-full bg-card-sky text-ink transition active:scale-95"
               >
@@ -307,10 +327,12 @@ export function VoiceModal({ open, onClose, onCreated }: VoiceModalProps) {
             <div className="mt-4 flex gap-2">
               <button
                 type="button"
-                onClick={() => finish()}
-                className="flex-1 rounded-full bg-white px-4 py-3 text-sm font-semibold text-black transition active:scale-[0.98]"
+                onClick={() => void finish()}
+                disabled={finishing}
+                className="flex flex-1 items-center justify-center gap-2 rounded-full bg-white px-4 py-3 text-sm font-semibold text-black transition active:scale-[0.98] disabled:opacity-60"
               >
-                Save as note
+                {finishing ? <Loader2 size={14} className="animate-spin" /> : null}
+                {finishing ? "Transcribing…" : "Save as note"}
               </button>
               <button
                 type="button"

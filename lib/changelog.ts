@@ -7,6 +7,15 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.4.0",
+    date: "2026-12-23",
+    items: [
+      "AI now works inside the app: titles, summaries, categories and voice transcription call Gemini directly",
+      "Real accounts on the device: sign up with your email (Gmail works), a hashed password and your own profile - separate notes per account",
+      "Sign out from the menu and switch accounts; older notes are kept when you create your first account",
+    ],
+  },
+  {
     version: "1.3.1",
     date: "2026-12-23",
     items: [
