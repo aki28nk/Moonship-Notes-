@@ -33,6 +33,17 @@
   --keycap: #262626;
 }
 
+/* Light "paper" appearance (#14). Floating chrome (docks, sheets, toolbars)
+   stays dark on purpose, like a dark dock on a light page. */
+:root[data-theme="light"] {
+  --canvas: #f3eee0;
+  --surface: #fffdf6;
+  --hairline: #e0d8c4;
+  --chalk: #1c1a15;
+  --muted: #6e6856;
+  --tabline: #d8d0be;
+}
+
 * {
   -webkit-tap-highlight-color: transparent;
 }
@@ -43,6 +54,7 @@ body {
 }
 
 body {
+  padding-top: env(safe-area-inset-top, 0px);
   background: var(--canvas);
   color: var(--chalk);
   font-family: "Plus Jakarta Sans", Inter, ui-sans-serif, system-ui, sans-serif;
@@ -52,8 +64,15 @@ body {
 }
 
 /* Faint dot-grid texture on the dashboard canvas (see DESIGN_REFERENCE.md) */
+:root {
+  --dot: rgba(255, 255, 255, 0.055);
+}
+:root[data-theme="light"] {
+  --dot: rgba(0, 0, 0, 0.07);
+}
+
 .dot-grid {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
   background-size: 22px 22px;
   background-position: 0 0;
 }
@@ -310,4 +329,74 @@ header {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* #1: gradient under the status bar, matched to the page theme. */
+#status-gradient {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: calc(env(safe-area-inset-top, 0px) + 10px);
+  pointer-events: none;
+  z-index: 5;
+  background: linear-gradient(
+    to bottom,
+    var(--status-top, #0a0a0a) 0%,
+    color-mix(in srgb, var(--status-top, #0a0a0a) 70%, transparent) 55%,
+    transparent 100%
+  );
+}
+
+/* #48: sliding between note pages - the new page slides in from the direction
+   of travel while the old one is replaced. */
+.page-slide-next {
+  animation: page-slide-next 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.page-slide-prev {
+  animation: page-slide-prev 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes page-slide-next {
+  from {
+    opacity: 0;
+    transform: translateX(46px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes page-slide-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-46px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* #25: self-animating equalizer bars (home dock while listening). */
+.eq-bar {
+  animation: eq-bounce 0.9s ease-in-out infinite alternate;
+}
+@keyframes eq-bounce {
+  0% {
+    transform: scaleY(0.35);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+/* #43: inside the editor, chrome derives from the note page colour. */
+[data-page-theme] .glass-pill {
+  background: color-mix(in srgb, var(--page-theme) 52%, rgba(255, 255, 255, 0.34));
+  border-color: color-mix(in srgb, var(--page-theme) 40%, rgba(255, 255, 255, 0.5));
+}
+[data-page-theme] .glass-panel {
+  background: color-mix(in srgb, var(--page-theme) 70%, rgba(255, 255, 255, 0.4));
+  border-color: color-mix(in srgb, var(--page-theme) 50%, rgba(255, 255, 255, 0.55));
+}
+[data-page-theme] .editor-toolbar {
+  background: color-mix(in srgb, var(--page-theme) 45%, #121212);
 }

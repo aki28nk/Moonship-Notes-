@@ -9,7 +9,9 @@ import {
   LayoutList,
   RefreshCw,
   RotateCcw,
+  Moon,
   Sparkles,
+  Sun,
   Tags,
   Trash2,
   UserRound,
@@ -20,8 +22,11 @@ import {
 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { addContact, loadContacts, removeContact, type Contact } from "@/lib/contacts";
+import { findProfileByUsername, signInWithGoogle } from "@/lib/supabase/auth";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { changelog } from "@/lib/changelog";
 import { requestUpdateCheck } from "@/lib/native/app-update";
+import { applyTheme, getTheme, type AppTheme } from "@/lib/theme";
 import { hapticsEnabled, setHapticsEnabled, tapHaptic } from "@/lib/native/haptics";
 import { loadLocalAvatar, readImageAsDataUrl, saveLocalAvatar } from "@/lib/profile-avatar";
 import { useNotes } from "@/lib/store";
@@ -58,14 +63,15 @@ function MenuRow({ icon: Icon, label, hint, onClick }: MenuRowProps) {
   return (
     <button
       type="button"
+      onClickCapture={() => void tapHaptic()}
       onClick={onClick}
       className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition hover:bg-white/5 active:scale-[0.99]"
     >
-      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white/10 text-white">
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white/10 text-chalk">
         <Icon size={18} />
       </span>
       <span className="flex-1">
-        <span className="block text-[15px] font-medium text-white">{label}</span>
+        <span className="block text-[15px] font-medium text-chalk">{label}</span>
         {hint ? <span className="block text-xs text-muted">{hint}</span> : null}
       </span>
       <ChevronRight size={16} className="text-muted" />
@@ -94,8 +100,14 @@ export function MenuSheet({
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [usernameQuery, setUsernameQuery] = useState("");
   const [checking, setChecking] = useState(false);
-  const [lookup, setLookup] = useState<{ found: boolean; message: string } | null>(null);
+  const [lookup, setLookup] = useState<{
+    found: boolean;
+    message: string;
+    profile?: { username: string; full_name: string; avatar_url: string | null };
+  } | null>(null);
   const [hapticsOn, setHapticsOn] = useState(true);
+  const [theme, setTheme] = useState<AppTheme>("dark");
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [localAvatar, setLocalAvatar] = useState<string | null>(null);
   const avatarInput = useRef<HTMLInputElement>(null);
 
@@ -108,6 +120,7 @@ export function MenuSheet({
       return;
     }
     setHapticsOn(hapticsEnabled());
+    setTheme(getTheme());
     setContacts(loadContacts());
     setLocalAvatar(loadLocalAvatar());
   }, [open]);
@@ -175,14 +188,38 @@ export function MenuSheet({
     setChecking(true);
     setLookup(null);
     try {
+      // Cloud mode asks Supabase directly; the local web build uses the API.
+      if (isSupabaseConfigured()) {
+        const found = await findProfileByUsername(username);
+        setLookup(
+          found
+            ? {
+                found: true,
+                message: `${found.full_name} (@${found.username})`,
+                profile: { username: found.username, full_name: found.full_name, avatar_url: found.avatar_url },
+              }
+            : { found: false, message: "User not found" },
+        );
+        return;
+      }
       const response = await fetch(`/api/usernames/check?username=${encodeURIComponent(username)}`);
       if (!response.ok) {
         setLookup({ found: false, message: "Can't check usernames right now - needs a server connection" });
         return;
       }
-      const data = (await response.json()) as { available?: boolean };
-      if (data.available === false) setLookup({ found: true, message: `@${username} exists` });
-      else setLookup({ found: false, message: "User not found" });
+      const data = (await response.json()) as {
+        available?: boolean;
+        found?: { username: string; full_name: string; avatar_url: string | null } | null;
+        isMe?: boolean;
+      };
+      if (data.isMe) setLookup({ found: false, message: "That's your own username" });
+      else if (data.found) {
+        setLookup({
+          found: true,
+          message: `${data.found.full_name} (@${data.found.username})`,
+          profile: data.found,
+        });
+      } else setLookup({ found: false, message: "User not found" });
     } catch {
       setLookup({ found: false, message: "Can't check usernames offline" });
     } finally {
@@ -192,7 +229,8 @@ export function MenuSheet({
 
   const addFoundContact = () => {
     const username = usernameQuery.trim().toLowerCase();
-    setContacts(addContact(username));
+    const found = lookup?.profile;
+    setContacts(addContact(username, found?.full_name, found?.avatar_url));
     setLookup(null);
     setUsernameQuery("");
     void tapHaptic();
@@ -233,7 +271,7 @@ export function MenuSheet({
                     setShowPeople(false);
                     setShowTrash(false);
                   }}
-                  className="flex items-center gap-2 text-sm text-muted hover:text-white"
+                  className="flex items-center gap-2 text-sm text-muted hover:text-chalk"
                 >
                   <ArrowLeft size={16} /> Back
                 </button>
@@ -244,7 +282,7 @@ export function MenuSheet({
                 type="button"
                 onClick={onClose}
                 aria-label="Close"
-                className="grid size-8 place-items-center rounded-full bg-white/10 text-white"
+                className="grid size-8 place-items-center rounded-full bg-white/10 text-chalk"
               >
                 <X size={15} />
               </button>
@@ -255,13 +293,13 @@ export function MenuSheet({
                 {changelog.map((entry) => (
                   <section key={entry.version} className="mb-4">
                     <div className="flex items-baseline justify-between px-1">
-                      <h3 className="text-sm font-semibold text-white">v{entry.version}</h3>
+                      <h3 className="text-sm font-semibold text-chalk">v{entry.version}</h3>
                       <span className="text-[11px] text-muted">{entry.date}</span>
                     </div>
                     <ul className="mt-2 flex flex-col gap-1.5">
                       {entry.items.map((item) => (
                         <li key={item} className="flex gap-2 text-xs leading-relaxed text-muted">
-                          <span className="mt-1 size-1.5 shrink-0 rounded-full bg-card-lime" />
+                          <span className="mt-1 size-1.5 shrink-0 rounded-full bg-card-sage" />
                           {item}
                         </li>
                       ))}
@@ -286,7 +324,7 @@ export function MenuSheet({
                         aria-hidden
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-white">
+                        <span className="block truncate text-sm font-medium text-chalk">
                           {note.title || "Untitled"}
                         </span>
                         <span className="block truncate text-xs text-muted">
@@ -301,7 +339,7 @@ export function MenuSheet({
                           void tapHaptic();
                           restoreNote(note.id);
                         }}
-                        className="grid size-8 shrink-0 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
+                        className="grid size-8 shrink-0 place-items-center rounded-full bg-white/10 text-chalk transition hover:bg-white/20"
                       >
                         <RotateCcw size={13} />
                       </button>
@@ -313,7 +351,7 @@ export function MenuSheet({
                             purgeNote(note.id);
                           }
                         }}
-                        className="grid size-8 shrink-0 place-items-center rounded-full text-muted transition hover:bg-white/10 hover:text-white"
+                        className="grid size-8 shrink-0 place-items-center rounded-full text-muted transition hover:bg-white/10 hover:text-chalk"
                       >
                         <Trash2 size={13} />
                       </button>
@@ -359,7 +397,7 @@ export function MenuSheet({
                     />
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate text-lg font-semibold text-white">{profile.full_name}</p>
+                    <p className="truncate text-lg font-semibold text-chalk">{profile.full_name}</p>
                     <p className="truncate text-sm text-muted">
                       @{profile.username ?? "you"} · {profile.email}
                     </p>
@@ -368,11 +406,11 @@ export function MenuSheet({
                 <dl className="mt-4 grid grid-cols-2 gap-3">
                   <div className="rounded-2xl border border-hairline bg-surface p-4">
                     <dt className="text-xs text-muted">Notes</dt>
-                    <dd className="text-2xl font-semibold text-white">{noteCount}</dd>
+                    <dd className="text-2xl font-semibold text-chalk">{noteCount}</dd>
                   </div>
                   <div className="rounded-2xl border border-hairline bg-surface p-4">
                     <dt className="text-xs text-muted">Categories</dt>
-                    <dd className="text-2xl font-semibold text-white">{categoryCount}</dd>
+                    <dd className="text-2xl font-semibold text-chalk">{categoryCount}</dd>
                   </div>
                 </dl>
                 <p className="mt-4 px-1 text-xs leading-relaxed text-muted">
@@ -380,20 +418,77 @@ export function MenuSheet({
                     ? "Cloud sync is on: notes live in your Supabase project and collaborators see changes in realtime."
                     : "You are working in local mode: notes are stored on this device until Supabase is configured and a session is available."}
                 </p>
+                {syncMode !== "cloud" ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void tapHaptic();
+                      setAuthNotice(null);
+                      void signInWithGoogle().catch((cause: unknown) => {
+                        setAuthNotice(cause instanceof Error ? cause.message : "Google sign-in failed");
+                      });
+                    }}
+                    className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 text-[13px] font-bold text-[#1f1f1f] transition active:scale-[0.99]"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 48 48" aria-hidden>
+                      <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.9 2.4 30.4 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.4 17.7 9.5 24 9.5z" />
+                      <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-2.8-.4-4.1H24v8.4h12.8c-.3 2.1-1.7 5.3-4.8 7.4l7.7 6c4.5-4.2 6.8-10.3 6.8-17.7z" />
+                      <path fill="#FBBC05" d="M10.5 28.6A14.6 14.6 0 0 1 9.7 24c0-1.6.3-3.1.8-4.6l-7.9-6.2A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.2z" />
+                      <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.1 1.4-4.9 2.4-8.2 2.4-6.3 0-11.6-3.9-13.5-9.9l-7.9 6.2C6.5 42.6 14.6 48 24 48z" />
+                    </svg>
+                    Sign in with Google
+                  </button>
+                ) : null}
+                {authNotice ? (
+                  <p role="status" className="mt-2 px-1 text-[11px] leading-relaxed text-card-solar">
+                    {authNotice}
+                  </p>
+                ) : null}
                 <div className="mt-4 flex flex-col gap-2">
+                  <div
+                    role="radiogroup"
+                    aria-label="Appearance"
+                    className="flex items-center gap-3 rounded-2xl border border-hairline bg-surface px-4 py-3"
+                  >
+                    {theme === "light" ? <Sun size={16} className="text-muted" /> : <Moon size={16} className="text-muted" />}
+                    <span className="flex-1 text-sm font-medium text-chalk">Appearance</span>
+                    <span className="flex rounded-full bg-black/20 p-0.5">
+                      {(["dark", "light"] as const).map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          role="radio"
+                          aria-checked={theme === option}
+                          aria-label={`${option === "dark" ? "Dark" : "Light"} appearance`}
+                          onClick={() => {
+                            void tapHaptic();
+                            setTheme(option);
+                            applyTheme(option);
+                          }}
+                          className={`rounded-full px-3 py-1 text-[11px] font-semibold capitalize transition ${
+                            theme === option ? "bg-white text-black shadow" : "text-muted hover:text-chalk"
+                          }`}
+                        >
+                          {option}
+                        </button>
+                      ))}
+                    </span>
+                  </div>
                   <button
                     type="button"
                     role="switch"
                     aria-checked={hapticsOn}
-                    onClick={toggleHaptics}
+                    onClick={() => {
+                      toggleHaptics();
+                    }}
                     className="flex w-full items-center gap-3 rounded-2xl border border-hairline bg-surface px-4 py-3 text-left transition active:scale-[0.99]"
                   >
                     <Vibrate size={16} className="text-muted" />
-                    <span className="flex-1 text-sm font-medium text-white">Haptic feedback</span>
+                    <span className="flex-1 text-sm font-medium text-chalk">Haptic feedback</span>
                     <span
                       aria-hidden
                       className={`h-6 w-11 rounded-full p-0.5 transition-colors ${
-                        hapticsOn ? "bg-card-lime" : "bg-white/15"
+                        hapticsOn ? "bg-card-sage" : "bg-white/15"
                       }`}
                     >
                       <span
@@ -409,7 +504,7 @@ export function MenuSheet({
                     className="flex w-full items-center gap-3 rounded-2xl border border-hairline bg-surface px-4 py-3 text-left transition active:scale-[0.99]"
                   >
                     <RefreshCw size={16} className="text-muted" />
-                    <span className="flex-1 text-sm font-medium text-white">Check for updates</span>
+                    <span className="flex-1 text-sm font-medium text-chalk">Check for updates</span>
                     <ChevronRight size={16} className="text-muted" />
                   </button>
                 </div>
@@ -431,7 +526,7 @@ export function MenuSheet({
                     aria-label="Username to add"
                     autoCapitalize="none"
                     autoCorrect="off"
-                    className="min-w-0 flex-1 rounded-full border border-hairline bg-[#0f0f11] px-4 py-2.5 text-sm text-white placeholder:text-muted/70 outline-none focus:border-white/40"
+                    className="min-w-0 flex-1 rounded-full border border-hairline bg-[#0f0f11] px-4 py-2.5 text-sm text-chalk placeholder:text-muted/70 outline-none focus:border-white/40"
                   />
                   <button
                     type="submit"
@@ -443,12 +538,19 @@ export function MenuSheet({
                 </form>
                 {lookup ? (
                   <div role="status" className="mt-2 flex items-center gap-2 px-1 text-xs text-muted">
-                    <span className={lookup.found ? "text-card-lime" : undefined}>{lookup.message}</span>
+                    {lookup.profile?.avatar_url ? (
+                      <img
+                        src={lookup.profile.avatar_url}
+                        alt=""
+                        className="size-6 shrink-0 rounded-full object-cover"
+                      />
+                    ) : null}
+                    <span className={lookup.found ? "text-card-sage" : undefined}>{lookup.message}</span>
                     {lookup.found ? (
                       <button
                         type="button"
                         onClick={addFoundContact}
-                        className="rounded-full border border-hairline px-3 py-1 text-[11px] font-medium text-white transition hover:bg-white/10"
+                        className="rounded-full border border-hairline px-3 py-1 text-[11px] font-medium text-chalk transition hover:bg-white/10"
                       >
                         Add contact
                       </button>
@@ -461,11 +563,19 @@ export function MenuSheet({
                       key={contact.username}
                       className="flex items-center gap-3 rounded-2xl border border-hairline bg-surface px-4 py-3"
                     >
-                      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-card-sky text-xs font-bold text-ink">
-                        {contact.username.slice(0, 2).toUpperCase()}
-                      </span>
+                      {contact.avatarUrl ? (
+                        <img
+                          src={contact.avatarUrl}
+                          alt=""
+                          className="size-9 shrink-0 rounded-full object-cover"
+                        />
+                      ) : (
+                        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-card-sky text-xs font-bold text-ink">
+                          {contact.username.slice(0, 2).toUpperCase()}
+                        </span>
+                      )}
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-white">
+                        <span className="block truncate text-sm font-medium text-chalk">
                           {contact.displayName}
                         </span>
                         <span className="block truncate text-xs text-muted">@{contact.username}</span>
@@ -474,7 +584,7 @@ export function MenuSheet({
                         type="button"
                         aria-label={`Remove @${contact.username}`}
                         onClick={() => setContacts(removeContact(contact.username))}
-                        className="grid size-7 place-items-center rounded-full bg-white/10 text-muted transition hover:text-white"
+                        className="grid size-7 place-items-center rounded-full bg-white/10 text-muted transition hover:text-chalk"
                       >
                         <X size={13} />
                       </button>

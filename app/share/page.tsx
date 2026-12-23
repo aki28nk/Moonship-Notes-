@@ -124,6 +124,19 @@ function SharedBlock({ block }: { block: Block }) {
     );
   }
   if (block.kind === "divider") return <hr className="border-ink/10" />;
+  if (block.kind === "page") return <hr className="my-6 border-dashed border-ink/15" />;
+  if (block.kind === "reminder")
+    return (
+      <p className="my-2 rounded-xl border border-ink/10 bg-white/40 px-3 py-2 text-sm">
+        ⏰ <strong>{block.text || "Reminder"}</strong> · {new Date(block.at).toLocaleString()}
+      </p>
+    );
+  if (block.kind === "timer")
+    return (
+      <p className="my-2 rounded-xl border border-ink/10 bg-white/40 px-3 py-2 text-sm">
+        ⏱️ <strong>{block.label || "Timer"}</strong> · {Math.round(block.duration / 60)} min
+      </p>
+    );
   return (
     <p
       className={

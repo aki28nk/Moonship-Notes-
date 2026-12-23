@@ -1,21 +1,11 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  AlignJustify,
-  Camera,
-  Heading,
-  ListChecks,
-  PenLine,
-  Plus,
-  Quote,
-  Sparkles,
-  Minus,
-} from "lucide-react";
+import { AlignJustify, Bell, Camera, Files, Heading, ListChecks, Minus, PenLine, Plus, Quote, Sparkles, Timer } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 
-export type InsertKind = "heading" | "checklist" | "quote" | "divider" | "summary";
+export type InsertKind = "heading" | "checklist" | "quote" | "divider" | "page" | "reminder" | "timer" | "summary";
 
 interface InlineToolPillProps {
   onInsert: (kind: InsertKind) => void;
@@ -30,6 +20,9 @@ const OPTIONS: Array<{ kind: InsertKind; label: string; icon: typeof Heading }> 
   { kind: "checklist", label: "Checklist", icon: ListChecks },
   { kind: "quote", label: "Quote", icon: Quote },
   { kind: "divider", label: "Divider", icon: Minus },
+  { kind: "page", label: "New page", icon: Files },
+  { kind: "reminder", label: "Reminder", icon: Bell },
+  { kind: "timer", label: "Timer", icon: Timer },
   { kind: "summary", label: "AI Summarize", icon: Sparkles },
 ];
 

@@ -7,6 +7,22 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.3.0",
+    date: "2026-12-22",
+    items: [
+      "Real accounts: sign in with Google (Gmail) or email when the Supabase project is configured",
+      "Pages in notes: add page breaks and slide between pages with a page-flip sound",
+      "Drawing upgrades: brush tips, a 3D brush-size knob, pressure-sensitive strokes, shapes and a measuring ruler",
+      "Insert reminders (with Android notifications) and countdown timers right inside a note",
+      "Auto-drafts: snapshots while you write, restorable from the Drafts menu",
+      "Image tools: slideshow over every image, and crop an image in the note",
+      "Export a note as an uneditable PDF or as paged PNG images",
+      "Themed collections, a colour wheel, a full emoji picker, to-do due dates and item reordering",
+      "Dark and light appearance, a gradient status bar and a new moon-crater logo",
+      "The notes list is now an AI-chat-style sliding thread",
+    ],
+  },
+  {
     version: "1.2.3",
     date: "2026-12-22",
     items: [

@@ -1,8 +1,10 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Copy, Link2, Loader2, UserPlus, X } from "lucide-react";
+import { Check, Copy, FileDown, Images, Link2, Loader2, UserPlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { exportNotePageImages, exportNoteToPdf, zipFiles } from "@/lib/export";
+import { shareBlob } from "@/lib/native/native-file";
 import { useNotes } from "@/lib/store";
 import type { ShareLink } from "@/lib/repository";
 import type { CollaboratorRole, Note } from "@/lib/types";
@@ -26,6 +28,8 @@ export function ShareSheet({ open, onClose, note }: ShareSheetProps) {
   const [busy, setBusy] = useState<"invite" | "link" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [exporting, setExporting] = useState<"pdf" | "pages" | null>(null);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
 
   const people = collaborators.filter((person) => person.note_id === note.id);
 
@@ -81,6 +85,52 @@ export function ShareSheet({ open, onClose, note }: ShareSheetProps) {
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       setCopied(false);
+    }
+  };
+
+  const fileSlug =
+    note.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 40) || "note";
+
+  const exportPdf = async () => {
+    if (exporting) return;
+    setExporting("pdf");
+    setExportNotice(null);
+    setError(null);
+    try {
+      const blob = await exportNoteToPdf(note);
+      const how = await shareBlob(blob, `${fileSlug}.pdf`, "application/pdf");
+      setExportNotice(how === "shared" ? "PDF ready - pick where to send it." : "PDF downloaded.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not export the PDF");
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const exportPages = async () => {
+    if (exporting) return;
+    setExporting("pages");
+    setExportNotice(null);
+    setError(null);
+    try {
+      const pages = await exportNotePageImages(note);
+      if (pages.length === 0) throw new Error("Nothing to export");
+      if (pages.length === 1) {
+        const how = await shareBlob(pages[0].blob, pages[0].name, "image/png");
+        setExportNotice(how === "shared" ? "Page image ready to share." : "Page image downloaded.");
+      } else {
+        const zip = await zipFiles(pages);
+        const how = await shareBlob(zip, `${fileSlug}-pages.zip`, "application/zip");
+        setExportNotice(how === "shared" ? `${pages.length} page images zipped - pick where to send it.` : `${pages.length} page images downloaded as a zip.`);
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not export the pages");
+    } finally {
+      setExporting(null);
     }
   };
 
@@ -248,6 +298,33 @@ export function ShareSheet({ open, onClose, note }: ShareSheetProps) {
                   </button>
                 ))}
               </div>
+            </div>
+
+            <div className="mt-2 rounded-2xl border border-ink/10 bg-white/35 p-3">
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-soft">
+                Export · uneditable copy
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => void exportPdf()}
+                  disabled={exporting !== null}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-ink px-3 py-2.5 text-[12px] font-bold text-card-cream transition active:scale-95 disabled:opacity-40"
+                >
+                  {exporting === "pdf" ? <Loader2 size={13} className="animate-spin" /> : <FileDown size={13} />}
+                  PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void exportPages()}
+                  disabled={exporting !== null}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-ink/20 bg-white/50 px-3 py-2.5 text-[12px] font-bold text-ink transition active:scale-95 disabled:opacity-40"
+                >
+                  {exporting === "pages" ? <Loader2 size={13} className="animate-spin" /> : <Images size={13} />}
+                  Pages (PNG)
+                </button>
+              </div>
+              {exportNotice ? <p className="mt-2 text-[11px] font-medium text-ink-soft">{exportNotice}</p> : null}
             </div>
 
             {error ? <p className="mt-2 text-[11px] leading-relaxed text-[#9B3B2E]">{error}</p> : null}

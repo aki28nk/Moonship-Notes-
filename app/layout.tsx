@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { UpdatePopup } from "@/components/update-popup";
 import { AuthGate } from "@/components/auth/auth-gate";
 import { AndroidBack } from "@/components/native/android-back";
+import { ThemeSync } from "@/components/native/theme-sync";
+import { OAuthListener } from "@/components/auth/oauth-listener";
 import { SnapLayer } from "@/components/dashboard/snap-delete";
 import { UndoSnackbar } from "@/components/dashboard/undo-snackbar";
 import { ServiceWorkerRegistrar } from "@/components/service-worker-registrar";
@@ -36,6 +38,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ServiceWorkerRegistrar />
         <UpdatePopup />
         <AndroidBack />
+        <ThemeSync />
+        <OAuthListener />
+        <div id="status-gradient" aria-hidden />
       </body>
     </html>
   );

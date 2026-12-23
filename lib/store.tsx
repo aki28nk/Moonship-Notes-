@@ -19,6 +19,14 @@ import {
 } from "./api/auth";
 import { ApiError, api, createApiRepository } from "./api/repository";
 import {
+  ensureProfile,
+  signInWithEmail as supabaseSignIn,
+  signOutOfSupabase as supabaseSignOut,
+  signUpWithEmail as supabaseSignUp,
+} from "./supabase/auth";
+import { getSupabaseClient, isSupabaseConfigured } from "./supabase/client";
+import { createNotesRepository } from "./supabase/notes-repository";
+import {
   NoteConflictError,
   type NotesRepository,
   type ShareLink,
@@ -232,6 +240,43 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
   /** Load (or reload) the signed-in session and everything it can see. */
   const bootstrap = useCallback(async () => {
+    // Real accounts: when Supabase is configured, that session wins - in the
+    // APK too, where no API server exists.
+    if (isSupabaseConfigured()) {
+      const client = getSupabaseClient();
+      if (client) {
+        const { data } = await client.auth.getSession();
+        if (!data.session?.user) {
+          remoteRef.current = null;
+          lastSyncedNotes.current.clear();
+          lastSyncedCategories.current.clear();
+          setProfile(EMPTY_PROFILE);
+          setNotes([]);
+          setCategories([]);
+          setCollaborators([]);
+          setSyncMode("local");
+          setAuthStatus("signed-out");
+          return;
+        }
+        const nextProfile = await ensureProfile(data.session.user);
+        setProfile(nextProfile);
+        const repository = createNotesRepository(client);
+        remoteRef.current = { repository };
+        const [remoteNotes, remoteCategories] = await Promise.all([
+          repository.listNotes(),
+          repository.listCategories(),
+        ]);
+        lastSyncedNotes.current = new Map(remoteNotes.map((note) => [note.id, note]));
+        lastSyncedCategories.current = new Map(remoteCategories.map((category) => [category.id, category]));
+        setNotes(remoteNotes);
+        setCategories(remoteCategories);
+        setCollaborators([]);
+        setSyncMode("cloud");
+        setAuthStatus(nextProfile.username ? "ready" : "onboarding");
+        return;
+      }
+    }
+
     let nextProfile: Profile | null = null;
     try {
       nextProfile = await currentProfile();
@@ -431,7 +476,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     async (email: string, password: string) => {
-      await signInWithEmail(email, password);
+      if (isSupabaseConfigured()) await supabaseSignIn(email, password);
+      else await signInWithEmail(email, password);
       await bootstrap();
     },
     [bootstrap],
@@ -439,7 +485,9 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
   const signUp = useCallback(
     async (email: string, password: string) => {
-      const needsConfirmation = await signUpWithEmail(email, password);
+      const needsConfirmation = isSupabaseConfigured()
+        ? await supabaseSignUp(email, password)
+        : await signUpWithEmail(email, password);
       await bootstrap();
       return needsConfirmation;
     },
@@ -447,7 +495,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
-    await signOutOfSupabase();
+    if (isSupabaseConfigured()) await supabaseSignOut();
+    else await signOutOfSupabase();
     remoteRef.current = null;
     lastSyncedNotes.current.clear();
     lastSyncedCategories.current.clear();

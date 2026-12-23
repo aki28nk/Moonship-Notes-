@@ -1,5 +1,6 @@
 import type {
   Block,
+  ChecklistItem,
   Collaborator,
   Mark,
   Note,
@@ -204,11 +205,17 @@ export function sanitiseBlocks(input: unknown): Block[] {
         kind: "checklist",
         items: items
           .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
-          .map((item, index) => ({
-            id: typeof item.id === "string" ? item.id.slice(0, 120) : `item-${index}`,
-            text: typeof item.text === "string" ? item.text.slice(0, 2000) : "",
-            done: Boolean(item.done),
-          })),
+          .map((item, index) => {
+            const clean: ChecklistItem = {
+              id: typeof item.id === "string" ? item.id.slice(0, 120) : `item-${index}`,
+              text: typeof item.text === "string" ? item.text.slice(0, 2000) : "",
+              done: Boolean(item.done),
+            };
+            if (typeof item.due === "string" && /^\d{4}-\d{2}-\d{2}/.test(item.due)) {
+              clean.due = item.due.slice(0, 10);
+            }
+            return clean;
+          }),
       });
       continue;
     }
@@ -233,25 +240,64 @@ export function sanitiseBlocks(input: unknown): Block[] {
         kind: "drawing",
         strokes: strokes
           .filter((stroke): stroke is Record<string, unknown> => Boolean(stroke) && typeof stroke === "object")
-          .map((stroke, index) => ({
-            id: typeof stroke.id === "string" ? stroke.id.slice(0, 120) : `stroke-${index}`,
-            color: typeof stroke.color === "string" ? stroke.color.slice(0, 32) : "#1a1a1a",
-            width: Math.min(64, Math.max(1, Number(stroke.width) || 3)),
-            points: (Array.isArray(stroke.points) ? stroke.points : [])
-              .slice(0, 5000)
-              .filter((point): point is { x: number; y: number } =>
-                Boolean(point) &&
-                typeof point === "object" &&
-                Number.isFinite((point as { x?: unknown }).x) &&
-                Number.isFinite((point as { y?: unknown }).y),
-              )
-              .map((point) => ({ x: Number(point.x), y: Number(point.y) })),
-          })),
+          .map((stroke, index) => {
+            const clean: Stroke = {
+              id: typeof stroke.id === "string" ? stroke.id.slice(0, 120) : `stroke-${index}`,
+              color: typeof stroke.color === "string" ? stroke.color.slice(0, 32) : "#1a1a1a",
+              width: Math.min(64, Math.max(1, Number(stroke.width) || 3)),
+              points: (Array.isArray(stroke.points) ? stroke.points : [])
+                .slice(0, 5000)
+                .filter((point): point is { x: number; y: number; p?: number } =>
+                  Boolean(point) &&
+                  typeof point === "object" &&
+                  Number.isFinite((point as { x?: unknown }).x) &&
+                  Number.isFinite((point as { y?: unknown }).y),
+                )
+                .map((point) => {
+                  const cleanPoint: { x: number; y: number; p?: number } = {
+                    x: Number(point.x),
+                    y: Number(point.y),
+                  };
+                  const pressure = Number((point as { p?: unknown }).p);
+                  if (Number.isFinite(pressure) && pressure > 0) {
+                    cleanPoint.p = Math.min(1, Math.max(0.05, pressure));
+                  }
+                  return cleanPoint;
+                }),
+            };
+            if (["pen", "marker", "pencil", "highlighter"].includes(String(stroke.brush))) {
+              clean.brush = stroke.brush as Stroke["brush"];
+            }
+            if (["line", "rect", "ellipse", "arrow", "ruler"].includes(String(stroke.shape))) {
+              clean.shape = stroke.shape as Stroke["shape"];
+            }
+            return clean;
+          }),
       });
       continue;
     }
 
     if (kind === "divider") blocks.push({ id, kind: "divider" });
+    if (kind === "page") blocks.push({ id, kind: "page" });
+    if (kind === "reminder") {
+      const at = typeof block.at === "string" ? block.at.slice(0, 40) : "";
+      if (!/^\d{4}-\d{2}-\d{2}T/.test(at)) continue;
+      blocks.push({
+        id,
+        kind: "reminder",
+        text: typeof block.text === "string" ? block.text.slice(0, 500) : "",
+        at,
+        done: Boolean(block.done),
+      });
+    }
+    if (kind === "timer") {
+      blocks.push({
+        id,
+        kind: "timer",
+        label: typeof block.label === "string" ? block.label.slice(0, 120) : "",
+        duration: Math.min(24 * 3600, Math.max(5, Math.round(Number(block.duration) || 300))),
+      });
+    }
   }
 
   return blocks;
@@ -263,7 +309,9 @@ export function notePlainText(note: Note): string {
     .map((block) => {
       if (block.kind === "checklist") return block.items.map((item) => item.text).join("\n");
       if (block.kind === "image") return block.caption ?? "";
-      if (block.kind === "drawing" || block.kind === "divider") return "";
+      if (block.kind === "drawing" || block.kind === "divider" || block.kind === "page") return "";
+      if (block.kind === "reminder") return block.text;
+      if (block.kind === "timer") return block.label;
       return block.text;
     })
     .filter(Boolean)

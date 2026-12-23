@@ -7,6 +7,7 @@ import { suggestCategory, suggestTitle } from "@/lib/ai";
 import { tapHaptic } from "@/lib/native/haptics";
 import { startNativeSpeech, type SpeechSession } from "@/lib/native/speech";
 import { useNotes } from "@/lib/store";
+import { Equalizer } from "@/components/ui/equalizer";
 import { clockTime } from "@/lib/utils";
 
 interface VoiceModalProps {
@@ -34,6 +35,51 @@ export function VoiceModal({ open, onClose, onCreated }: VoiceModalProps) {
   const timerRef = useRef<number | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const nativeSpeechRef = useRef<SpeechSession | null>(null);
+  // #25: real microphone levels for the equalizer while recording.
+  const [levels, setLevels] = useState<number[]>([]);
+  const analyserRef = useRef<{ ctx: AudioContext; data: Uint8Array<ArrayBuffer> } | null>(null);
+  const levelFrameRef = useRef<number | null>(null);
+
+  const stopLevels = () => {
+    if (levelFrameRef.current !== null) cancelAnimationFrame(levelFrameRef.current);
+    levelFrameRef.current = null;
+    void analyserRef.current?.ctx.close().catch(() => {});
+    analyserRef.current = null;
+    setLevels([]);
+  };
+
+  const startLevels = (stream: MediaStream) => {
+    try {
+      const ctx = new AudioContext();
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 64;
+      analyser.smoothingTimeConstant = 0.75;
+      source.connect(analyser);
+      const data = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+      analyserRef.current = { ctx, data };
+      const sample = () => {
+        const current = analyserRef.current;
+        if (!current) return;
+        const target = current.ctx === ctx ? analyser : null;
+        if (!target) return;
+        target.getByteFrequencyData(current.data);
+        const bands = 5;
+        const step = Math.floor(current.data.length / bands);
+        const next: number[] = [];
+        for (let band = 0; band < bands; band += 1) {
+          let sum = 0;
+          for (let i = band * step; i < (band + 1) * step; i += 1) sum += current.data[i];
+          next.push(Math.min(1, sum / step / 180));
+        }
+        setLevels(next);
+        levelFrameRef.current = requestAnimationFrame(sample);
+      };
+      sample();
+    } catch {
+      // No audio analysis available: the timer still runs.
+    }
+  };
 
   const stopTracks = () => {
     recorderRef.current?.stream.getTracks().forEach((track) => track.stop());
@@ -49,6 +95,7 @@ export function VoiceModal({ open, onClose, onCreated }: VoiceModalProps) {
     timerRef.current = null;
     setInterim("");
     setRecording(false);
+    stopLevels();
   };
 
   useEffect(() => {
@@ -76,6 +123,7 @@ export function VoiceModal({ open, onClose, onCreated }: VoiceModalProps) {
       };
       recorder.start();
       recorderRef.current = recorder;
+      startLevels(stream);
       setRecording(true);
       setSeconds(0);
       timerRef.current = window.setInterval(() => setSeconds((value) => value + 1), 1000);
@@ -229,6 +277,9 @@ export function VoiceModal({ open, onClose, onCreated }: VoiceModalProps) {
                 ) : null}
               </button>
               <p className="font-mono text-2xl tabular-nums text-white">{clockTime(seconds)}</p>
+              {recording ? (
+                <Equalizer levels={levels.length ? levels : undefined} className="h-7 w-24 text-card-sky" />
+              ) : null}
               <p className="flex items-center gap-1.5 text-xs text-muted">
                 <AudioLines size={13} />
                 {recording ? "Listening… tap to stop" : "Tap the mic to record"}

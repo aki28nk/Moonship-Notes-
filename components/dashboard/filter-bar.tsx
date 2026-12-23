@@ -37,13 +37,13 @@ export function FilterBar({ categories, activeFilter, counts, onSelect }: Filter
             className={cn(
               "flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-[13px] font-medium transition-colors duration-200",
               active
-                ? "border-[1.5px] border-white text-white"
-                : "border border-tabline text-muted hover:text-white/80",
+                ? "border-[1.5px] border-white text-chalk"
+                : "border border-tabline text-muted hover:text-chalk/80",
             )}
           >
             <span>{pill.label}</span>
             {active ? (
-              <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#2A2A2E] px-1.5 text-[11px] font-semibold tabular-nums text-white">
+              <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#2A2A2E] px-1.5 text-[11px] font-semibold tabular-nums text-chalk">
                 {count}
               </span>
             ) : null}

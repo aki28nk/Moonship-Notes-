@@ -38,9 +38,15 @@ export default function DashboardPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
 
-  // #1: dark canvas, light status bar icons on the dashboard.
+  // #1: the status bar takes the current canvas colour, gradient-matched.
   useEffect(() => {
-    void applyStatusBar("#0A0A0A", false);
+    const sync = () => {
+      const theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+      void applyStatusBar(theme === "light" ? "#F3EEE0" : "#0A0A0A", theme === "light");
+    };
+    sync();
+    window.addEventListener("moonship:theme-change", sync);
+    return () => window.removeEventListener("moonship:theme-change", sync);
   }, []);
 
   // Swipe right-to-left anywhere on the dashboard opens the menu (#51).
@@ -130,6 +136,7 @@ export default function DashboardPage() {
       <ActionDock
         onCreateNote={() => setCreateOpen(true)}
         onVoiceNote={() => setVoiceOpen(true)}
+        voiceActive={voiceOpen}
       />
 
       <CreateNoteSheet open={createOpen} onClose={() => setCreateOpen(false)} />

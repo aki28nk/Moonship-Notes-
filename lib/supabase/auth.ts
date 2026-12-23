@@ -1,3 +1,5 @@
+import { Capacitor } from "@capacitor/core";
+import { Browser } from "@capacitor/browser";
 import type { Profile } from "../types";
 import { getSupabaseClient } from "./client";
 import type { ProfileRow } from "./database.types";
@@ -86,6 +88,21 @@ export async function signOutOfSupabase(): Promise<void> {
   if (error) throw error;
 }
 
+/** Profile of another user by username, for the People panel (#12, #33). */
+export async function findProfileByUsername(
+  username: string,
+): Promise<{ username: string; full_name: string; avatar_url: string | null } | null> {
+  const client = getAuthClient();
+  if (!client) return null;
+  const { data, error } = await client
+    .from("profiles")
+    .select("username, full_name, avatar_url")
+    .eq("username", username)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? { username: data.username ?? username, full_name: data.full_name, avatar_url: data.avatar_url } : null;
+}
+
 /** True when the handle is free (or already belongs to this user). */
 export async function isUsernameAvailable(username: string, userId: string): Promise<boolean> {
   const client = getAuthClient();
@@ -130,4 +147,44 @@ export async function uploadAvatar(userId: string, file: File): Promise<string> 
   if (error) throw error;
   const { data } = client.storage.from("avatars").getPublicUrl(path);
   return data.publicUrl;
+}
+
+/** Custom scheme the Android app listens on after the Google sign-in page. */
+export const NATIVE_OAUTH_CALLBACK = "com.moonship.notes://login-callback";
+
+/**
+ * Starts "Continue with Google". Real Gmail accounts come from Google via the
+ * Supabase project's Google provider - the APK opens the system browser (a
+ * WebView would be blocked by Google) and comes back through the deep link.
+ */
+export async function signInWithGoogle(): Promise<void> {
+  const client = getAuthClient();
+  if (!client) throw new Error("Cloud sign-in is not set up yet: add the Supabase URL and anon key.");
+  const native = Capacitor.isNativePlatform();
+  const redirectTo = native ? NATIVE_OAUTH_CALLBACK : `${window.location.origin}/auth/callback`;
+  const { data, error } = await client.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo, skipBrowserRedirect: true },
+  });
+  if (error) throw error;
+  if (!data.url) throw new Error("Could not start Google sign-in");
+  if (native) await Browser.open({ url: data.url });
+  else window.location.assign(data.url);
+}
+
+/**
+ * Completes the OAuth return: exchanges the one-time code from the callback
+ * URL for a session. Returns true when a session was created.
+ */
+export async function completeOAuthReturn(url: string): Promise<boolean> {
+  const client = getAuthClient();
+  if (!client) return false;
+  const parsed = new URL(url);
+  const errorDescription = parsed.searchParams.get("error_description");
+  if (errorDescription) throw new Error(errorDescription);
+  const code = parsed.searchParams.get("code");
+  if (!code) return false;
+  const { error } = await client.auth.exchangeCodeForSession(code);
+  if (error) throw error;
+  return true;
 }

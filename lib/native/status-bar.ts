@@ -9,12 +9,24 @@ import { StatusBar, Style } from "@capacitor/status-bar";
  * light, so the icons switch to dark.
  */
 export async function applyStatusBar(color: string, light = false): Promise<void> {
+  // The gradient layer under the bar reads this colour (#1).
+  if (typeof document !== "undefined") {
+    document.documentElement.style.setProperty("--status-top", color);
+  }
   if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable("StatusBar")) return;
   try {
-    await StatusBar.setOverlaysWebView({ overlay: false });
-    await StatusBar.setBackgroundColor({ color });
+    // Overlay so the WebView draws the page gradient under the bar.
+    await StatusBar.setOverlaysWebView({ overlay: true });
+    await StatusBar.setBackgroundColor({ color: "#00000000" });
     await StatusBar.setStyle({ style: light ? Style.Light : Style.Dark });
   } catch {
-    // Older Android versions can refuse the colour: the app still works.
+    // Older Android versions can refuse overlay: fall back to a solid colour.
+    try {
+      await StatusBar.setOverlaysWebView({ overlay: false });
+      await StatusBar.setBackgroundColor({ color });
+      await StatusBar.setStyle({ style: light ? Style.Light : Style.Dark });
+    } catch {
+      // The app still works without status-bar theming.
+    }
   }
 }

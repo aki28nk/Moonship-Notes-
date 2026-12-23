@@ -1,16 +1,19 @@
 "use client";
 
-import { Check, ChevronLeft, Heart, Loader2, Palette, Ruler, Share as ShareIcon, Sparkles, Tag, Trash2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Heart, History, Loader2, Palette, Ruler, Share as ShareIcon, Sparkles, Tag, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePresence } from "@/hooks/use-presence";
 import { AiUnavailableError, suggestCategory, suggestTitle, summarizeNote } from "@/lib/ai";
 import { commitHaptic, tapHaptic } from "@/lib/native/haptics";
 import { applyStatusBar } from "@/lib/native/status-bar";
+import { playPageSound } from "@/lib/native/sound";
 import { NoteDeletedError, useNotes } from "@/lib/store";
 import { createApiRepository } from "@/lib/api/repository";
 import type { Block, Note, ParagraphBlock, Stroke } from "@/lib/types";
 import { uid } from "@/lib/utils";
+import { NOTE_COLORS } from "@/lib/note-colors";
+import { ColorWheel } from "@/components/ui/color-wheel";
 import { AvatarStack } from "./avatar-stack";
 import { BlockView } from "./block-view";
 import { type SelectionPayload } from "./editable-text";
@@ -18,31 +21,17 @@ import { FormatBar } from "./format-bar";
 import { InlineToolPill, type InsertKind } from "./inline-tool-pill";
 import { SelectionToolbar } from "./selection-toolbar";
 import { ShareSheet } from "./share-sheet";
+import { DraftsSheet } from "./drafts-sheet";
+import { loadDrafts, saveDraft } from "@/lib/drafts";
 
 const AVATAR_COLORS = ["#E67550", "#9EC5E5", "#B8E068", "#F8D856", "#C9A7E8"];
-
-/** Same palette the dashboard cards already use for `color_theme`. */
-const NOTE_COLORS = [
-  "#F5EED8", // cream
-  "#F8D856", // butter
-  "#F3C9D4", // blush
-  "#B8E068", // mint
-  "#9EC5E5", // sky
-  "#C9A7E8", // lilac
-  "#E67550", // coral
-  "#EBD3A8", // sand
-  "#BFD8C2", // sage
-  "#E8B4B8", // rose
-  "#C7CEDA", // slate
-  "#FDE047", // lemon
-  "#D9C7F0", // mauve
-  "#F0D2B4", // peach
-];
 
 const blockText = (block: Block): string => {
   if (block.kind === "checklist") return block.items.map((item) => item.text).join(" ");
   if (block.kind === "image") return block.caption ?? "";
-  if (block.kind === "drawing" || block.kind === "divider") return "";
+  if (block.kind === "drawing" || block.kind === "divider" || block.kind === "page") return "";
+  if (block.kind === "reminder") return block.text;
+  if (block.kind === "timer") return block.label;
   return block.text;
 };
 
@@ -65,9 +54,14 @@ export function EditorScreen({ note }: { note: Note }) {
   const [shareOpen, setShareOpen] = useState(false);
   const [deletedDialog, setDeletedDialog] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [wheelOpen, setWheelOpen] = useState(false);
   const [ruled, setRuled] = useState(false);
   const [aiBusy, setAiBusy] = useState<null | "summary" | "title" | "category">(null);
   const [aiNotice, setAiNotice] = useState<string | null>(null);
+  // #47 / #48: slide pages inside a note (only when it has page breaks).
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageDirection, setPageDirection] = useState<1 | -1>(1);
+  const [draftsOpen, setDraftsOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -96,6 +90,7 @@ export function EditorScreen({ note }: { note: Note }) {
   const fileRef = useRef<HTMLInputElement>(null);
   /** True while this editor itself deleted the note: skip the 410 dialog and leave. */
   const deletingRef = useRef(false);
+  const pageSwipeRef = useRef<{ x: number; y: number } | null>(null);
 
   /** Delete from inside the editor; the global Undo snackbar can bring it back. */
   const removeNote = () => {
@@ -107,6 +102,50 @@ export function EditorScreen({ note }: { note: Note }) {
   };
 
   const blockIds = useMemo(() => note.content.map((block) => block.id), [note.content]);
+
+  const pages = useMemo(() => {
+    const result: Block[][] = [[]];
+    for (const block of note.content) {
+      if (block.kind === "page") {
+        result.push([]);
+        continue;
+      }
+      result[result.length - 1].push(block);
+    }
+    return result;
+  }, [note.content]);
+  const paged = pages.length > 1;
+  const page = pages[Math.min(pageIndex, pages.length - 1)] ?? [];
+
+  // #7: keep a rolling set of draft snapshots while this note is edited.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      // Skip a pristine, untouched note - anything else (even a drawing or a
+      // page break) is worth a snapshot.
+      const pristine =
+        !note.title.trim() &&
+        note.content.length <= 1 &&
+        note.content.every((block) => ("text" in block ? !block.text : false));
+      if (pristine) return;
+      saveDraft(note.id, note.title, note.content);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [note.id, note.title, note.content]);
+
+  useEffect(() => {
+    setPageIndex(0);
+  }, [note.id]);
+  useEffect(() => {
+    if (pageIndex > pages.length - 1) setPageIndex(Math.max(0, pages.length - 1));
+  }, [pageIndex, pages.length]);
+
+  const goToPage = (next: number) => {
+    if (next < 0 || next > pages.length - 1 || next === pageIndex) return;
+    setPageDirection(next > pageIndex ? 1 : -1);
+    setPageIndex(next);
+    playPageSound();
+    void tapHaptic();
+  };
   const presence = usePresence(note.id, blockIds, selection?.blockId ?? activeBlockId);
   const presenceByBlock = useMemo(() => {
     const grouped: Record<string, typeof presence> = {};
@@ -186,6 +225,17 @@ export function EditorScreen({ note }: { note: Note }) {
     if (kind === "heading") insertAfterActive({ id: uid("block"), kind: "heading", text: "" });
     if (kind === "quote") insertAfterActive({ id: uid("block"), kind: "quote", text: "" });
     if (kind === "divider") insertAfterActive({ id: uid("block"), kind: "divider" });
+    if (kind === "reminder") {
+      const date = new Date(Date.now() + 60 * 60 * 1000);
+      const local = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}T${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+      insertAfterActive({ id: uid("block"), kind: "reminder", text: "", at: local, done: false });
+    }
+    if (kind === "timer") insertAfterActive({ id: uid("block"), kind: "timer", label: "", duration: 300 });
+    if (kind === "page") {
+      insertAfterActive({ id: uid("block"), kind: "page" });
+      // Jump to the new page so the slide is visible right away.
+      goToPage(pageIndex + 1);
+    }
     if (kind === "checklist")
       insertAfterActive({
         id: uid("block"),
@@ -300,7 +350,7 @@ export function EditorScreen({ note }: { note: Note }) {
     const length = range.toString().length;
 
     updateBlock(note.id, id, (block) => {
-      if (!("text" in block)) return block;
+      if (block.kind !== "paragraph" && block.kind !== "heading" && block.kind !== "quote") return block;
       const marks = (block.marks ?? []).filter(
         (mark) => mark.style !== style || mark.end <= start || mark.start >= start + length,
       );
@@ -449,7 +499,8 @@ export function EditorScreen({ note }: { note: Note }) {
   return (
     <main
       data-selecting={selection ? "true" : "false"}
-      style={{ backgroundColor: note.color_theme }}
+      data-page-theme={note.color_theme}
+      style={{ backgroundColor: note.color_theme, ["--page-theme" as string]: note.color_theme }}
       className="min-h-dvh bg-card-cream text-ink md:py-6"
     >
       <div
@@ -514,21 +565,41 @@ export function EditorScreen({ note }: { note: Note }) {
                 <Palette size={18} />
               </button>
               {paletteOpen ? (
-                <div className="absolute right-0 top-12 z-30 flex w-44 flex-wrap gap-2 rounded-2xl border border-ink/10 glass-panel p-3 shadow-card">
-                  {NOTE_COLORS.map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      aria-label={`Set note colour ${color}`}
-                      aria-pressed={note.color_theme === color}
-                      onClick={() => {
-                        safeUpdate({ color_theme: color });
-                        setPaletteOpen(false);
-                      }}
-                      className="size-8 rounded-full border border-ink/15 transition active:scale-90"
-                      style={{ backgroundColor: color }}
-                    />
-                  ))}
+                <div className="absolute right-0 top-12 z-30 w-52 rounded-2xl border border-ink/10 glass-panel p-3 shadow-card">
+                  <div className="flex flex-wrap gap-2">
+                    {NOTE_COLORS.map((color) => (
+                      <button
+                        key={color}
+                        type="button"
+                        aria-label={`Set note colour ${color}`}
+                        aria-pressed={note.color_theme === color}
+                        onClick={() => {
+                          safeUpdate({ color_theme: color });
+                          setPaletteOpen(false);
+                        }}
+                        className="size-8 rounded-full border border-ink/15 transition active:scale-90"
+                        style={{ backgroundColor: color }}
+                      />
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setWheelOpen((open) => !open)}
+                    aria-expanded={wheelOpen}
+                    className="mt-3 w-full rounded-full border border-ink/15 px-3 py-1.5 text-[11px] font-semibold text-ink-soft transition active:scale-95"
+                  >
+                    {wheelOpen ? "Hide colour wheel" : "Any colour…"}
+                  </button>
+                  {wheelOpen ? (
+                    <div className="mt-3">
+                      <ColorWheel
+                        value={note.color_theme}
+                        onChange={(hex) => safeUpdate({ color_theme: hex })}
+                        onPick={() => setPaletteOpen(false)}
+                        size={128}
+                      />
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </div>
@@ -544,6 +615,14 @@ export function EditorScreen({ note }: { note: Note }) {
               }
             >
               <Ruler size={18} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setDraftsOpen(true)}
+              aria-label="Drafts"
+              className="grid size-11 shrink-0 place-items-center rounded-full glass-pill text-ink transition active:scale-95"
+            >
+              <History size={18} />
             </button>
             <button
               type="button"
@@ -637,21 +716,87 @@ export function EditorScreen({ note }: { note: Note }) {
           </div>
         </div>
 
-        <div className="mt-4 flex flex-col">
-          {note.content.map((block, index) => (
-            <BlockView
-              key={block.id}
-              note={note}
-              block={block}
-              presence={presenceByBlock[block.id] ?? []}
-              active={block.id === activeId}
-              onFocusBlock={(id) => setActiveBlockId(id)}
-              onSelectBlock={setSelection}
-              isLast={index === note.content.length - 1}
-            />
-          ))}
+        <div
+          className="mt-4 flex flex-col"
+          data-page-direction={pageDirection}
+          onTouchStart={(event) => {
+            const target = event.target as HTMLElement;
+            if (target.closest("svg, input, textarea, [data-editable], button")) return;
+            pageSwipeRef.current = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+          }}
+          onTouchEnd={(event) => {
+            const start = pageSwipeRef.current;
+            pageSwipeRef.current = null;
+            if (!start || !paged) return;
+            const touch = event.changedTouches[0];
+            const dx = touch.clientX - start.x;
+            const dy = touch.clientY - start.y;
+            if (Math.abs(dx) < 64 || Math.abs(dy) > Math.abs(dx) * 0.8) return;
+            if (dx < 0) goToPage(pageIndex + 1);
+            else goToPage(pageIndex - 1);
+          }}
+        >
+          <div
+            key={paged ? `page-${pageIndex}` : "page-single"}
+            className={paged ? (pageDirection === 1 ? "page-slide-next flex flex-col" : "page-slide-prev flex flex-col") : "flex flex-col"}
+          >
+            {page.map((block) => (
+              <BlockView
+                key={block.id}
+                note={note}
+                block={block}
+                presence={presenceByBlock[block.id] ?? []}
+                active={block.id === activeId}
+                onFocusBlock={(id) => setActiveBlockId(id)}
+                onSelectBlock={setSelection}
+                isLast={block.id === page[page.length - 1]?.id}
+              />
+            ))}
+          </div>
 
-          {showContinue ? (
+          {paged ? (
+            <div className="mt-5 flex items-center justify-center gap-3" role="group" aria-label="Note pages">
+              <button
+                type="button"
+                aria-label="Previous page"
+                disabled={pageIndex === 0}
+                onClick={() => goToPage(pageIndex - 1)}
+                className="grid size-8 place-items-center rounded-full bg-white/40 text-ink transition active:scale-90 disabled:opacity-30"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <span className="flex items-center gap-1.5">
+                {pages.map((_, index) => (
+                  <button
+                    key={index}
+                    type="button"
+                    aria-label={`Go to page ${index + 1}`}
+                    aria-current={index === pageIndex}
+                    onClick={() => goToPage(index)}
+                    className={
+                      index === pageIndex
+                        ? "h-1.5 w-5 rounded-full bg-ink transition-all"
+                        : "h-1.5 w-1.5 rounded-full bg-ink/25 transition-all"
+                    }
+                  />
+                ))}
+              </span>
+              <span className="text-[11px] font-semibold tabular-nums text-ink-soft">
+                {pageIndex + 1} / {pages.length}
+              </span>
+              <button
+                type="button"
+                aria-label="Next page"
+                disabled={pageIndex === pages.length - 1}
+                onClick={() => goToPage(pageIndex + 1)}
+                className="grid size-8 place-items-center rounded-full bg-white/40 text-ink transition active:scale-90 disabled:opacity-30"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          ) : null}
+
+          {showContinue && (!paged || pageIndex === pages.length - 1) ? (
             <button
               type="button"
               onClick={appendParagraph}
@@ -710,6 +855,12 @@ export function EditorScreen({ note }: { note: Note }) {
       )}
 
       <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} note={note} />
+      <DraftsSheet
+        open={draftsOpen}
+        noteId={note.id}
+        onClose={() => setDraftsOpen(false)}
+        onRestore={(draft) => safeUpdate({ title: draft.title, content: draft.content })}
+      />
 
       {(deletedDialog || note.deleted_at) && !deletingRef.current ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 px-6 backdrop-blur-sm">

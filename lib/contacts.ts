@@ -9,6 +9,8 @@
 export interface Contact {
   username: string;
   displayName: string;
+  /** Profile picture from the user directory, when one exists (#33). */
+  avatarUrl?: string | null;
   addedAt: string;
 }
 
@@ -40,12 +42,17 @@ function persist(contacts: Contact[]): Contact[] {
   return contacts;
 }
 
-export function addContact(username: string, displayName?: string): Contact[] {
+export function addContact(username: string, displayName?: string, avatarUrl?: string | null): Contact[] {
   const clean = username.trim().toLowerCase();
   const contacts = loadContacts().filter((contact) => contact.username !== clean);
   return persist([
     ...contacts,
-    { username: clean, displayName: (displayName ?? clean).trim() || clean, addedAt: new Date().toISOString() },
+    {
+      username: clean,
+      displayName: (displayName ?? clean).trim() || clean,
+      avatarUrl: avatarUrl ?? null,
+      addedAt: new Date().toISOString(),
+    },
   ]);
 }
 

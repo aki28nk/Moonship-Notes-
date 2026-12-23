@@ -26,6 +26,8 @@ export interface ChecklistItem {
   id: string;
   text: string;
   done: boolean;
+  /** #37: optional due date (YYYY-MM-DD). */
+  due?: string;
 }
 
 export interface ChecklistBlock {
@@ -45,13 +47,26 @@ export interface ImageBlock {
 export interface StrokePoint {
   x: number;
   y: number;
+  /** Stylus pressure 0-1 when the device reports it (#44). */
+  p?: number;
 }
+
+export type BrushKind = "pen" | "marker" | "pencil" | "highlighter";
+
+/** #49: drawing shapes and the ruler are stored as strokes with two points. */
+export type ShapeKind = "line" | "rect" | "ellipse" | "arrow" | "ruler";
 
 export interface Stroke {
   id: string;
   color: string;
   width: number;
   points: StrokePoint[];
+  /** Brush tip used for this stroke (#40). */
+  brush?: BrushKind;
+  /** Shape / ruler stroke (#49): points are the two corners.
+   *  Coordinates are in the 320x180 canvas grid, so 1 unit = 1 px of the drawn
+   *  page width when the page is 320 px wide - the ruler shows the real length. */
+  shape?: ShapeKind;
 }
 
 export interface DrawingBlock {
@@ -65,12 +80,40 @@ export interface DividerBlock {
   kind: "divider";
 }
 
+/** #47: marks where one "page" of a note ends; pages slide left/right. */
+export interface PageBreakBlock {
+  id: string;
+  kind: "page";
+}
+
+/** #45: a reminder that fires a notification at a time. */
+export interface ReminderBlock {
+  id: string;
+  kind: "reminder";
+  text: string;
+  /** ISO date-time for the reminder. */
+  at: string;
+  done: boolean;
+}
+
+/** #45: a countdown timer / stopwatch widget inside the note. */
+export interface TimerBlock {
+  id: string;
+  kind: "timer";
+  label: string;
+  /** Countdown length in seconds. */
+  duration: number;
+}
+
 export type Block =
   | ParagraphBlock
   | ChecklistBlock
   | ImageBlock
   | DrawingBlock
-  | DividerBlock;
+  | DividerBlock
+  | PageBreakBlock
+  | ReminderBlock
+  | TimerBlock;
 
 export interface Note {
   id: string;

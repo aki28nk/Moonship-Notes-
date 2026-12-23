@@ -10,7 +10,15 @@ interface ManageCategoriesProps {
   onClose: () => void;
 }
 
-const EMOJI_CHOICES = ["📝", "🎓", "💡", "🎨", "🌿", "🛒", "📚", "🚀", "🎙️", "🔁"];
+// #28: a broad picker plus a free-text field, so every emoji is available
+// (the system keyboard can type any one of them).
+const EMOJI_GROUPS: Array<{ label: string; emoji: string[] }> = [
+  { label: "Notes", emoji: ["📝", "🗒️", "📄", "📃", "📑", "📓", "📔", "📕", "📗", "📘", "📙", "📚", "🗂️", "🗃️", "📋", "📌", "📍", "🔖"] },
+  { label: "Work", emoji: ["💼", "🎓", "💡", "🎯", "🏆", "⚙️", "🔧", "🔨", "🛠️", "🧭", "📈", "📉", "📊", "💰", "💳", "📅", "⏰", "✅"] },
+  { label: "Life", emoji: ["🌿", "🌱", "🌸", "🌼", "🍀", "🛒", "🍎", "🍞", "☕", "🍵", "🏠", "🛏️", "🧺", "🧹", "💊", "🏥", "🐾", "👶"] },
+  { label: "Fun", emoji: ["🎨", "🎙️", "🎵", "🎮", "🎬", "📷", "🎧", "🚀", "✈️", "🌍", "🔥", "⭐", "🌈", "🎉", "🎁", "🪐", "🌙", "☀️"] },
+  { label: "Marks", emoji: ["🔁", "🔴", "🟠", "🟡", "🟢", "🔵", "🟣", "⚫", "⚪", "❤️", "🧡", "💛", "💚", "💙", "💜", "⚠️", "❗", "❓"] },
+];
 
 export function ManageCategories({ open, onClose }: ManageCategoriesProps) {
   const { categories, notes, createCategory, deleteCategory } = useNotes();
@@ -137,19 +145,36 @@ export function ManageCategories({ open, onClose }: ManageCategoriesProps) {
                   <Plus size={18} strokeWidth={2.6} />
                 </button>
               </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {EMOJI_CHOICES.map((choice) => (
-                  <button
-                    key={choice}
-                    type="button"
-                    onClick={() => setEmoji(choice)}
-                    className="grid size-8 place-items-center rounded-full bg-white/[0.06] text-sm transition hover:bg-white/15"
-                    aria-label={`Use ${choice}`}
-                  >
-                    {choice}
-                  </button>
+              <div className="mt-2 max-h-40 overflow-y-auto rounded-xl bg-black/20 p-2">
+                {EMOJI_GROUPS.map((group) => (
+                  <div key={group.label} className="mb-1.5 last:mb-0">
+                    <p className="px-1 pb-1 text-[9px] font-bold uppercase tracking-[0.14em] text-muted/70">
+                      {group.label}
+                    </p>
+                    <div className="flex flex-wrap gap-1">
+                      {group.emoji.map((choice) => (
+                        <button
+                          key={choice}
+                          type="button"
+                          onClick={() => setEmoji(choice)}
+                          aria-pressed={emoji === choice}
+                          className={
+                            emoji === choice
+                              ? "grid size-8 place-items-center rounded-full bg-white/20 text-sm ring-1 ring-white/40"
+                              : "grid size-8 place-items-center rounded-full text-sm transition hover:bg-white/10"
+                          }
+                          aria-label={`Use ${choice}`}
+                        >
+                          {choice}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
+              <p className="mt-1.5 px-1 text-[10px] leading-snug text-muted">
+                Or type any emoji in the box above with your keyboard.
+              </p>
             </div>
           </motion.div>
         </motion.div>

@@ -17,12 +17,18 @@ importers:
       '@capacitor/app':
         specifier: ^6.0.3
         version: 6.0.3(@capacitor/core@6.2.4)
+      '@capacitor/browser':
+        specifier: ^6.0.6
+        version: 6.0.6(@capacitor/core@6.2.4)
       '@capacitor/core':
         specifier: ^6.2.4
         version: 6.2.4
       '@capacitor/haptics':
         specifier: ^6.0.3
         version: 6.0.3(@capacitor/core@6.2.4)
+      '@capacitor/local-notifications':
+        specifier: ^6.1.3
+        version: 6.1.3(@capacitor/core@6.2.4)
       '@capacitor/status-bar':
         specifier: ^6.0.3
         version: 6.0.3(@capacitor/core@6.2.4)
@@ -103,6 +109,11 @@ packages:
     peerDependencies:
       '@capacitor/core': ^6.0.0
 
+  '@capacitor/browser@6.0.6':
+    resolution: {integrity: sha512-VHOPkMR+JqKz2mf5YncnnOWvFdVYFTTLnPW+JRcsP1LobXmA0gtchER35PQ7XXqXU16eeacrehX+XF+rC6wmQw==}
+    peerDependencies:
+      '@capacitor/core': ^6.0.0
+
   '@capacitor/cli@6.2.4':
     resolution: {integrity: sha512-FdGiOT2h1TaxEzJuFy3lBNv2yz13AXoSvnapVyLoJq//gQSS3oCC1VCxTiprcNuXhLyqVRW4CNbH5ejZAqESew==}
     engines: {node: '>=18.0.0'}
@@ -113,6 +124,11 @@ packages:
 
   '@capacitor/haptics@6.0.3':
     resolution: {integrity: sha512-6yKF0+lRUZEEx1GDFWgnKHia974np7o1OgmRl/btL9cSMZh0TSDZTyDMH/qcy4AM39CfuIeLs4N4h5lwixXLuQ==}
+    peerDependencies:
+      '@capacitor/core': ^6.0.0
+
+  '@capacitor/local-notifications@6.1.3':
+    resolution: {integrity: sha512-AsVVPmuYoSzHX4kbLBwjdrV7q3KBagpJtngNyz6FFwNk9C5osyQATWxKWXwqJgMcMm0CqZ5yvpm+beHKBYsHYw==}
     peerDependencies:
       '@capacitor/core': ^6.0.0
 
@@ -1216,6 +1232,10 @@ snapshots:
     dependencies:
       '@capacitor/core': 6.2.4
 
+  '@capacitor/browser@6.0.6(@capacitor/core@6.2.4)':
+    dependencies:
+      '@capacitor/core': 6.2.4
+
   '@capacitor/cli@6.2.4':
     dependencies:
       '@ionic/cli-framework-output': 2.2.8
@@ -1243,6 +1263,10 @@ snapshots:
       tslib: 2.9.1
 
   '@capacitor/haptics@6.0.3(@capacitor/core@6.2.4)':
+    dependencies:
+      '@capacitor/core': 6.2.4
+
+  '@capacitor/local-notifications@6.1.3(@capacitor/core@6.2.4)':
     dependencies:
       '@capacitor/core': 6.2.4
 

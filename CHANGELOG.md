@@ -2,6 +2,20 @@
 
 All notable changes to Moonship Notes.
 
+## 1.3.0 - 2026-12-22
+- Real accounts: "Continue with Google" (Gmail) and email sign-in backed by Supabase; the Android app returns from the browser through a deep link
+- Pages in notes (#47, #48): insert page breaks, slide between pages, page-flip sound
+- Drawing (#40, #41, #44, #49): brush tips (pen/marker/pencil/highlighter), 3D size knob with px presets, pressure-sensitive strokes, line/arrow/rectangle/ellipse/ruler tools
+- Reminder + timer widgets in notes (#45) with Android local notifications
+- Auto-draft snapshots with a restorable Drafts menu (#7)
+- Image slideshow (#19) and in-note cropping (#20)
+- Export as PDF or paged PNG images (#46), shared through Android's share sheet
+- Themed collections with a colour picker (#30), colour wheel (#39), full emoji picker (#28)
+- To-do upgrades (#37): progress bar, clear done, reorder, due dates
+- Dark/light appearance (#14), gradient status bar (#1), new logo (#13), themed editor chrome (#43)
+- AI-chat-style sliding notes list (#52), image cutouts in the compact row (#4)
+- People panel shows real avatars (#33); voice equalizer and animated dock (#25)
+
 ## 1.2.3 - 2026-12-22
 - Removed the fake "Shared to" header in the note editor: unshared notes no longer show the label or your own avatar
 - The header now shows real collaborators only, and a shared note loads its collaborators as soon as you open it

@@ -3,10 +3,26 @@
     android:height="108dp"
     android:viewportWidth="512"
     android:viewportHeight="512">
+    <!-- #13: moon crater surface with an "m" carved into it -->
     <path
         android:fillColor="#F5EED8"
-        android:pathData="M128,356V156h44l84,118 84,-118h44v200h-46V232l-82,112h-4l-82,-112v124z" />
+        android:pathData="M256,406a150,150 0 1,1 0,-300a150,150 0 1,1 0,300z" />
+    <path
+        android:fillColor="#E3D8B8"
+        android:pathData="M160,172a26,16 0 1,0 52,0a26,16 0 1,0 -52,0z" />
+    <path
+        android:fillColor="#E3D8B8"
+        android:pathData="M321,208a17,11 0 1,0 34,0a17,11 0 1,0 -34,0z" />
+    <path
+        android:fillColor="#E3D8B8"
+        android:pathData="M330,330a22,14 0 1,0 44,0a22,14 0 1,0 -44,0z" />
+    <path
+        android:fillColor="#E3D8B8"
+        android:pathData="M158,340a14,9 0 1,0 28,0a14,9 0 1,0 -28,0z" />
+    <path
+        android:fillColor="#1A1A1A"
+        android:pathData="M164,322V206h36l56,76 56,-76h36v116h-38v-60l-52,68h-4l-52,-68v60z" />
     <path
         android:fillColor="#FDE047"
-        android:pathData="M338,156a18,18 0,1 0,36 0a18,18 0,1 0,-36 0z" />
+        android:pathData="M357,150a13,13 0 1,0 26,0a13,13 0 1,0 -26,0z" />
 </vector>

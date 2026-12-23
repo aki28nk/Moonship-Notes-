@@ -148,6 +148,50 @@ public class MoonshipUpdaterPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void shareFile(PluginCall call) {
+        String fileName = call.getString("fileName");
+        String mimeType = call.getString("mimeType", "application/octet-stream");
+        String base64 = call.getString("base64");
+        if (fileName == null || base64 == null) {
+            call.reject("Missing file data", "BAD_REQUEST");
+            return;
+        }
+        if (getActivity() == null) {
+            call.reject("The app is not in the foreground", "NO_ACTIVITY");
+            return;
+        }
+        try {
+            String clean = fileName.replaceAll("[^A-Za-z0-9._-]", "_");
+            File dir = new File(getContext().getCacheDir(), "exports");
+            if (!dir.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+            }
+            File file = new File(dir, clean);
+            byte[] data = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+            FileOutputStream out = new FileOutputStream(file);
+            out.write(data);
+            out.close();
+            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
+            getActivity().runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_SEND);
+                intent.setType(mimeType);
+                intent.putExtra(Intent.EXTRA_STREAM, uri);
+                intent.putExtra(Intent.EXTRA_SUBJECT, clean);
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                intent.setClipData(ClipData.newRawUri("export", uri));
+                Intent chooser = Intent.createChooser(intent, "Share note");
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getActivity().startActivity(chooser);
+                call.resolve();
+            });
+        } catch (Exception error) {
+            Log.e(TAG, "Could not share export", error);
+            call.reject("Could not share the file");
+        }
+    }
+
+    @PluginMethod
     public void install(PluginCall call) {
         String fileName = safeFileName(call.getString("fileName"));
         File file = new File(updatesDir(), fileName);

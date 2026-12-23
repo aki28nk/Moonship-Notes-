@@ -50,7 +50,8 @@ export function CollectionCard({ note }: { note: Note }) {
           open();
         }
       }}
-      className="flex cursor-pointer items-center gap-4 rounded-card bg-card-cream p-4 text-ink shadow-card transition-transform duration-200 active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+      style={{ backgroundColor: note.color_theme }}
+      className="flex cursor-pointer items-center gap-4 rounded-card p-4 text-ink shadow-card transition-transform duration-200 active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
     >
       <span className="grid size-12 shrink-0 place-items-center rounded-full bg-white/60 text-2xl" aria-hidden>
         {note.emoji_badge ?? "📁"}

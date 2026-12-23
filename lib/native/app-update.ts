@@ -51,10 +51,11 @@ export interface NativeInstallResult {
   installerOpened?: boolean;
 }
 
-interface MoonshipUpdaterPlugin {
+export interface MoonshipUpdaterPlugin {
   downloadAndInstall(options: { url: string; fileName: string }): Promise<NativeInstallResult>;
   install(options: { fileName: string }): Promise<NativeInstallResult>;
   cancelDownload(): Promise<void>;
+  shareFile(options: { fileName: string; mimeType: string; base64: string }): Promise<void>;
   checkInstallPermission(): Promise<{ granted: boolean }>;
   openInstallSettings(): Promise<{ granted?: boolean }>;
   addListener(
@@ -63,7 +64,7 @@ interface MoonshipUpdaterPlugin {
   ): Promise<PluginListenerHandle>;
 }
 
-const MoonshipUpdater = registerPlugin<MoonshipUpdaterPlugin>("MoonshipUpdater");
+export const MoonshipUpdater = registerPlugin<MoonshipUpdaterPlugin>("MoonshipUpdater");
 
 interface GitHubAsset {
   name?: unknown;
