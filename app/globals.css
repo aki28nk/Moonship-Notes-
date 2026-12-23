@@ -65,10 +65,10 @@ body {
 
 /* Faint dot-grid texture on the dashboard canvas (see DESIGN_REFERENCE.md) */
 :root {
-  --dot: rgba(255, 255, 255, 0.055);
+  --dot: rgba(255, 255, 255, 0.085);
 }
 :root[data-theme="light"] {
-  --dot: rgba(0, 0, 0, 0.07);
+  --dot: rgba(0, 0, 0, 0.09);
 }
 
 .dot-grid {
